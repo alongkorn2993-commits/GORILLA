@@ -86,7 +86,6 @@
     <nav class="flex-1 px-3 py-5 space-y-1.5" id="desktop-nav"></nav>
 
     <div class="p-4 border-t border-gorilla-border space-y-2.5">
-      <!-- Sync Status Pill -->
       <div onclick="syncFromCloud(true)" class="cursor-pointer bg-zinc-900 hover:bg-zinc-800 rounded-xl px-3 py-2 border border-zinc-800 flex items-center justify-between transition">
         <div class="flex items-center gap-2 text-xs">
           <span id="sync-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
@@ -221,18 +220,18 @@
     // ==========================================
     const STORAGE_KEY = 'gorilla_pos_v2';
     const SHEET_URL_KEY = 'gorilla_sheet_webapp_url';
+    const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyVabWK4kgWYsdU3SvaCQ7W6IHBO8zpPohmJ4UgTBSZpDMJBeRaWJapJck8jb_FF7tT/exec';
     let isSyncing = false;
     let autoSyncTimer = null;
 
     function getSheetUrl() {
-      // รองรับส่ง URL ผ่าน ?sheet=... ในลิงก์ด้วย เพื่อให้แชร์ลิงก์ให้เครื่องอื่นเปิดแล้วเชื่อม Sheet ทันที!
       const urlParams = new URLSearchParams(window.location.search);
       const paramUrl = urlParams.get('sheet');
       if (paramUrl && paramUrl.startsWith('https://script.google.com/')) {
         localStorage.setItem(SHEET_URL_KEY, paramUrl);
         return paramUrl;
       }
-      return localStorage.getItem(SHEET_URL_KEY) || '';
+      return localStorage.getItem(SHEET_URL_KEY) || DEFAULT_SHEET_URL;
     }
 
     function setSyncUI(status, text) {
@@ -284,7 +283,6 @@
 
           const newHash = JSON.stringify({ p: state.products, s: state.sales, e: state.expenses });
           if (prevHash !== newHash) {
-            // อัปเดตหน้าจอเฉพาะเมื่อข้อมูลมีการเปลี่ยนแปลง (ไม่รบกวนขณะกำลังพิมพ์)
             const activeTag = document.activeElement ? document.activeElement.tagName : '';
             if (activeTag !== 'INPUT' && activeTag !== 'SELECT') {
               if (currentTab === 'pos') renderPOSGrid();
@@ -313,11 +311,10 @@
       try {
         await fetch(url, {
           method: 'POST',
-          mode: 'no-cors', // ส่งข้อมูลข้ามโดเมนไปยัง Apps Script ได้ทันที
+          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-        // หน่วงเวลา 1.2 วินาทีแล้วดึงข้อมูลล่าสุดกลับมาให้ตรงกันทุกเครื่อง
         setTimeout(() => syncFromCloud(false), 1200);
       } catch (err) {
         setSyncUI('error', 'ส่งข้อมูลไม่สำเร็จ');
@@ -326,7 +323,6 @@
 
     function startAutoSync() {
       if (autoSyncTimer) clearInterval(autoSyncTimer);
-      // ดึงข้อมูลอัปเดตอัตโนมัติทุก 8 วินาที
       autoSyncTimer = setInterval(() => {
         if (!document.hidden && getSheetUrl()) {
           syncFromCloud(false);
@@ -435,7 +431,6 @@
       window._toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2400);
     }
 
-    // บีบอัดรูปให้ไม่เกิน 42,000 ตัวอักษร เพื่อรองรับขีดจำกัด 50,000 ตัวอักษร/เซลล์ของ Google Sheets
     function compressImageForSheet(file, maxSize = 240) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -526,8 +521,8 @@
       });
 
       container.innerHTML = `
-        <div class="flex flex-col lg:flex-row gap-6">
-          <div class="flex-1 min-w-0">
+        <div class="flex flex-col lg:flex-row gap-6 items-start">
+          <div class="flex-1 w-full min-w-0">
             <div class="flex flex-col sm:flex-row gap-3 mb-4">
               <div class="relative flex-1">
                 <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
@@ -549,7 +544,7 @@
             </div>
           </div>
 
-          <div class="hidden lg:flex lg:w-96 flex-col bg-gorilla-card border border-gorilla-border rounded-2xl h-[calc(100vh-3rem)] sticky top-6 overflow-hidden">
+          <div class="hidden lg:flex lg:w-96 shrink-0 flex-col bg-gorilla-card border border-gorilla-border rounded-2xl h-[calc(100vh-3rem)] sticky top-6 overflow-hidden">
             <div class="p-4 border-b border-gorilla-border flex items-center justify-between">
               <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i><h2 class="font-bold text-base">รายการขาย</h2></div>
               ${cart.length > 0 ? `<button onclick="clearCart()" class="text-xs text-rose-400 hover:underline">ล้างตะกร้า</button>` : ''}
@@ -574,8 +569,10 @@
             <div class="aspect-square bg-zinc-900 relative overflow-hidden flex items-center justify-center">
               ${p.image ? `<img src="${p.image}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />`
                 : `<div class="flex flex-col items-center justify-center text-zinc-600 p-3 text-center"><span class="font-brand font-black text-2xl text-zinc-700 tracking-wider">${p.size}</span><span class="text-[11px] text-zinc-500 mt-1">${p.category}</span></div>`}
-              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-black/80 text-white border border-zinc-800">${p.category}</span>
-              <span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-medium ${p.stock <= 0 ? 'bg-rose-500/90 text-white' : p.stock <= state.settings.lowStockAlert ? 'bg-amber-500/90 text-black font-bold' : 'bg-black/75 text-zinc-300'}">${p.stock <= 0 ? 'หมด' : `เหลือ ${p.stock}`}</span>
+              <div class="absolute top-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-black/80 text-white border border-zinc-800 truncate">${p.category}</span>
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${p.stock <= 0 ? 'bg-rose-500/95 text-white' : p.stock <= state.settings.lowStockAlert ? 'bg-amber-500/95 text-black font-bold' : 'bg-black/80 text-zinc-200'}">${p.stock <= 0 ? 'หมด' : `เหลือ ${p.stock}`}</span>
+              </div>
               ${qtyInCart > 0 ? `<div class="absolute inset-0 bg-black/40 flex items-center justify-center"><span class="w-9 h-9 rounded-full bg-white text-black font-bold text-base flex items-center justify-center shadow-lg">${qtyInCart}</span></div>` : ''}
             </div>
             <div class="p-3 flex-1 flex flex-col justify-between">
@@ -1180,7 +1177,6 @@
         <div class="max-w-3xl space-y-6">
           <div><h2 class="text-xl font-bold text-white">ตั้งค่าระบบ & เชื่อมต่อ Google Sheets</h2><p class="text-xs text-zinc-400">ซิงค์ข้อมูลให้เห็นเหมือนกันทุกเครื่องแบบ Real-time</p></div>
 
-          <!-- Google Sheets Real-time Sync Box -->
           <div class="bg-gorilla-card border border-emerald-500/30 rounded-2xl p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-gorilla-border pb-3">
               <div class="flex items-center gap-2.5">
@@ -1218,7 +1214,6 @@
             ` : ''}
           </div>
 
-          <!-- iPhone / iPad Home Screen Card -->
           <div class="bg-gradient-to-br from-zinc-900 to-black border border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-5">
             <img src="${gorillaIconUrl}" alt="GORILLA Icon" class="w-24 h-24 rounded-2xl border border-zinc-700 shadow-2xl shrink-0" />
             <div class="space-y-2 text-center sm:text-left">
@@ -1232,7 +1227,6 @@
             </div>
           </div>
 
-          <!-- Store Info Form -->
           <form onsubmit="saveShopSettings(event)" class="bg-gorilla-card border border-gorilla-border rounded-2xl p-5 space-y-4">
             <h3 class="font-bold text-base text-white border-b border-gorilla-border pb-3">ข้อมูลร้านค้า & ใบเสร็จ</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
