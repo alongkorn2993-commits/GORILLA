@@ -151,7 +151,10 @@
       <div class="w-12 h-1.5 bg-zinc-700 rounded-full mx-auto mt-3 mb-1"></div>
       <div class="px-5 py-3 border-b border-gorilla-border flex items-center justify-between">
         <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i><h3 class="font-bold text-lg">ตะกร้าสินค้า</h3></div>
-        <button onclick="closeCartDrawer()" class="p-2 text-zinc-400 hover:text-white rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+        <div class="flex items-center gap-3">
+          <button id="mobile-clear-cart-btn" onclick="clearCart()" class="text-xs text-rose-400 hover:underline hidden">ล้างตะกร้า</button>
+          <button onclick="closeCartDrawer()" class="p-2 text-zinc-400 hover:text-white rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
       </div>
       <div id="mobile-cart-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
       <div id="mobile-cart-footer" class="p-4 border-t border-gorilla-border bg-zinc-950/90 pb-[calc(1rem+env(safe-area-inset-bottom))]"></div>
@@ -225,7 +228,7 @@
     }
 
     // ==========================================
-    // 1B. SHARED URL & INDEXEDDB CACHE
+    // 1B. IMAGE PROCESSING & CLOUD SYNC HELPERS
     // ==========================================
     const IDB_NAME = 'gorilla_pos_images_db';
     const IDB_STORE = 'product_images';
@@ -244,8 +247,39 @@
       return val;
     }
 
-    function isSharedImageRef(val) {
-      return !!val && !val.startsWith('data:');
+    function hasValidImageRef(val) {
+      return typeof val === 'string' && val.trim().length > 0;
+    }
+
+    // บีบอัดรูปให้คมชัดระดับ HD (600x800px) เพื่อให้ซิงค์ขึ้น Firebase ได้ทันทีและชัดบนมือถือทุกเครื่อง
+    function compressImageForCloud(file, maxW = 600, maxH = 800, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            const ratio = Math.min(maxW / w, maxH / h, 1);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
     function openImageDB() {
@@ -276,18 +310,6 @@
       });
     }
 
-    async function removeImageFromDB(key) {
-      localImageCache.delete(key);
-      const db = await openImageDB();
-      if (!db) return;
-      await new Promise((resolve) => {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
-    }
-
     async function clearAllLocalImageCache() {
       localImageCache.clear();
       const db = await openImageDB();
@@ -299,17 +321,9 @@
           tx.onerror = () => resolve();
         });
       }
-      state.products.forEach(p => {
-        if (p.image && p.image.startsWith('data:')) p.image = '';
-      });
       saveLocalState();
-      renderCurrentView();
-      showToast('ล้างแคชรูปเก่าในเครื่องเรียบร้อย');
-    }
-
-    async function saveCategoryImagesToDB(category, dataUrl) {
-      const targets = state.products.filter(p => p.category === category);
-      for (const p of targets) await saveImageToDB(p.id, dataUrl);
+      await fetchFirebaseOnce(true);
+      showToast('ล้างแคชรูปเก่าและดึงรูปจาก Firebase ใหม่แล้ว');
     }
 
     async function loadAllImagesFromDB() {
@@ -328,8 +342,10 @@
     }
 
     function getProductImageSrc(product) {
-      if (product.image && isSharedImageRef(product.image)) return normalizeSharedImageUrl(product.image);
-      return localImageCache.get(product.id) || (product.image && product.image.startsWith('data:') ? product.image : '');
+      if (product.image && hasValidImageRef(product.image)) {
+        return normalizeSharedImageUrl(product.image);
+      }
+      return localImageCache.get(product.id) || '';
     }
 
     function openImagePreview(productId) {
@@ -367,9 +383,9 @@
     }
 
     // ==========================================
-    // 2. FIREBASE REAL-TIME + GOOGLE SHEETS SYNC
+    // 2. FIREBASE REAL-TIME (PRODUCTS, CART, SALES, EXPENSES)
     // ==========================================
-    const STORAGE_KEY = 'gorilla_pos_v3';
+    const STORAGE_KEY = 'gorilla_pos_v4';
     const FB_URL_KEY = 'gorilla_firebase_url';
     const SHEET_URL_KEY = 'gorilla_sheet_webapp_url';
     const DEFAULT_FB_URL = 'https://gorilla-84149-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -378,6 +394,7 @@
     let fbEventSource = null;
     let isSyncing = false;
     let lastLocalWriteAt = 0;
+    let lastLocalCartWriteAt = 0;
 
     function getFirebaseUrl() {
       const param = new URLSearchParams(window.location.search).get('fb');
@@ -419,50 +436,63 @@
       }
     }
 
+    function applyRemoteCart(remoteCart) {
+      const nextCart = Array.isArray(remoteCart) ? remoteCart : [];
+      if (JSON.stringify(cart) === JSON.stringify(nextCart)) return;
+      cart = nextCart;
+      if (currentTab === 'pos') refreshCartAndGrid();
+      else updateMobileCartUI();
+    }
+
     function applyCloudSnapshot(cloudData, manual = false) {
       if (!cloudData) return;
       const localById = new Map(state.products.map(p => [p.id, p]));
       if (Array.isArray(cloudData.products) && cloudData.products.length > 0) {
         state.products = cloudData.products.map(cp => {
           const lp = localById.get(cp.id);
-          const cImg = isSharedImageRef(cp.image) ? normalizeSharedImageUrl(cp.image) : '';
-          const lImg = lp && isSharedImageRef(lp.image) ? normalizeSharedImageUrl(lp.image) : '';
-          return { ...cp, image: cImg || lImg || '' };
+          const cImg = hasValidImageRef(cp.image) ? normalizeSharedImageUrl(cp.image) : '';
+          const lImg = lp && hasValidImageRef(lp.image) ? normalizeSharedImageUrl(lp.image) : '';
+          const finalImg = cImg || lImg || '';
+          if (finalImg.startsWith('data:')) saveImageToDB(cp.id, finalImg);
+          return { ...cp, image: finalImg };
         });
       }
       if (Array.isArray(cloudData.sales)) state.sales = cloudData.sales;
       if (Array.isArray(cloudData.expenses)) state.expenses = cloudData.expenses;
       if (cloudData.settings) state.settings = { ...state.settings, ...cloudData.settings };
+      if ('cart' in cloudData && Date.now() - lastLocalCartWriteAt > 1200) {
+        applyRemoteCart(cloudData.cart);
+      }
 
       saveLocalState();
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
       if (activeTag !== 'INPUT' && activeTag !== 'SELECT') {
-        if (currentTab === 'pos') renderPOSGrid();
+        if (currentTab === 'pos') refreshCartAndGrid();
         else renderCurrentView();
       }
       updateSidebarStats();
       const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setSyncUI('online', `Firebase ${nowTime}`);
-      if (manual) showToast('ซิงค์ข้อมูลจาก Firebase แล้ว');
+      if (manual) showToast('ซิงค์ข้อมูล & ตะกร้าจาก Firebase แล้ว');
     }
 
     async function fetchFirebaseOnce(manual = false) {
       const fbUrl = getFirebaseUrl();
       if (!fbUrl || isSyncing) return;
       isSyncing = true;
-      setSyncUI('syncing', 'กำลังซิงค์ Firebase...');
+      if (manual) setSyncUI('syncing', 'กำลังซิงค์ Firebase...');
       try {
         const res = await fetch(`${fbUrl}/gorilla_pos.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && Array.isArray(data.products) && data.products.length > 0) {
           applyCloudSnapshot(data, manual);
         } else {
-          // Seed initial data to Firebase if empty
           await pushStateToFirebase();
           setSyncUI('online', 'Firebase พร้อมใช้งาน');
         }
       } catch (err) {
-        setSyncUI('error', 'Firebase เชื่อมต่อไม่ได้');
+        setSyncUI('error', 'เช็ก Rules Firebase');
       } finally {
         isSyncing = false;
       }
@@ -474,10 +504,18 @@
       if (fbEventSource) { fbEventSource.close(); fbEventSource = null; }
       try {
         fbEventSource = new EventSource(`${fbUrl}/gorilla_pos.json`);
-        fbEventSource.addEventListener('put', (e) => {
-          if (Date.now() - lastLocalWriteAt < 1200) return;
+        const handleStreamEvent = (e) => {
           try {
             const payload = JSON.parse(e.data);
+            if (!payload) return;
+            if (payload.path === '/cart') {
+              if (Date.now() - lastLocalCartWriteAt < 1000) return;
+              applyRemoteCart(payload.data);
+              const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+              setSyncUI('online', `Firebase ${nowTime}`);
+              return;
+            }
+            if (Date.now() - lastLocalWriteAt < 1200) return;
             if (payload.path === '/' && payload.data) {
               applyCloudSnapshot(payload.data, false);
             } else if (payload.path === '/products' && Array.isArray(payload.data)) {
@@ -488,38 +526,66 @@
               applyCloudSnapshot({ expenses: payload.data }, false);
             }
           } catch (_) {}
-        });
+        };
+        fbEventSource.addEventListener('put', handleStreamEvent);
+        fbEventSource.addEventListener('patch', handleStreamEvent);
+        fbEventSource.onerror = () => {
+          setSyncUI('error', 'กำลังต่อ Firebase ใหม่...');
+        };
       } catch (_) {}
     }
 
+    async function pushCartToFirebase() {
+      const fbUrl = getFirebaseUrl();
+      if (!fbUrl) return;
+      lastLocalCartWriteAt = Date.now();
+      try {
+        await fetch(`${fbUrl}/gorilla_pos/cart.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cart)
+        });
+        const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setSyncUI('online', `Firebase ${nowTime}`);
+      } catch (_) {
+        setSyncUI('error', 'ซิงค์ตะกร้าไม่สำเร็จ');
+      }
+    }
+
     function buildCloudProductsPayload(products) {
-      return (products || []).map(p => ({
-        ...p,
-        image: isSharedImageRef(p.image) ? normalizeSharedImageUrl(p.image) : ''
-      }));
+      return (products || []).map(p => {
+        const src = getProductImageSrc(p);
+        return {
+          ...p,
+          image: hasValidImageRef(src) ? normalizeSharedImageUrl(src) : ''
+        };
+      });
     }
 
     async function pushStateToFirebase() {
       const fbUrl = getFirebaseUrl();
       if (!fbUrl) return;
       lastLocalWriteAt = Date.now();
+      lastLocalCartWriteAt = Date.now();
       const body = {
         products: buildCloudProductsPayload(state.products),
+        cart: cart,
         sales: state.sales,
         expenses: state.expenses,
         settings: state.settings,
         updatedAt: new Date().toISOString()
       };
       try {
-        await fetch(`${fbUrl}/gorilla_pos.json`, {
+        const res = await fetch(`${fbUrl}/gorilla_pos.json`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         setSyncUI('online', `Firebase ${nowTime}`);
       } catch (err) {
-        setSyncUI('error', 'ส่ง Firebase ไม่สำเร็จ');
+        setSyncUI('error', 'เช็ก Rules Firebase');
       }
     }
 
@@ -528,7 +594,7 @@
       if (!url) return;
       try {
         const safePayload = payload.action === 'SYNC_PRODUCTS'
-          ? { ...payload, products: buildCloudProductsPayload(payload.products) }
+          ? { ...payload, products: (payload.products || []).map(p => ({ ...p, image: (p.image && !p.image.startsWith('data:')) ? p.image : '' })) }
           : payload;
         await fetch(url, {
           method: 'POST',
@@ -575,7 +641,7 @@
 
     function loadLocalState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gorilla_pos_v2');
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gorilla_pos_v3') || localStorage.getItem('gorilla_pos_v2');
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.products)) return parsed;
@@ -595,23 +661,14 @@
       try {
         const lightweightState = {
           ...state,
-          products: state.products.map(p => ({ ...p, image: isSharedImageRef(p.image) ? normalizeSharedImageUrl(p.image) : '' }))
+          products: state.products.map(p => ({
+            ...p,
+            image: (p.image && !p.image.startsWith('data:')) ? normalizeSharedImageUrl(p.image) : ''
+          }))
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(lightweightState));
         updateSidebarStats();
       } catch (_) {}
-    }
-
-    async function migrateLegacyBase64Images() {
-      let migrated = false;
-      for (const p of state.products) {
-        if (p.image && p.image.startsWith('data:')) {
-          await saveImageToDB(p.id, p.image);
-          p.image = '';
-          migrated = true;
-        }
-      }
-      if (migrated) saveLocalState();
     }
 
     let state = loadLocalState();
@@ -651,14 +708,6 @@
       toast.classList.remove('hidden'); toast.classList.add('flex');
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2400);
-    }
-    function readOriginalImageFile(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
     }
     function setPosCols(cols) { posCols = cols; renderCurrentView(); }
 
@@ -732,7 +781,7 @@
               </div>
             </div>
             <div class="flex items-center justify-between gap-2 mb-4">
-              <span class="text-xs text-zinc-400">แสดงผลการ์ด (กดไอคอนขยายเพื่อดูรูปเต็ม / ซูม 100%)</span>
+              <span class="text-xs text-zinc-400">ซิงค์ตะกร้า Real-time ทุกเครื่อง</span>
               <div class="flex gap-1">
                 ${[2, 3, 4].map(n => `<button type="button" onclick="setPosCols(${n})" class="px-2.5 py-1 rounded-lg border text-xs transition ${posCols === n ? 'bg-white text-black border-white font-semibold' : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-white'}">${n} คอลัมน์</button>`).join('')}
               </div>
@@ -742,7 +791,7 @@
           <div class="hidden lg:flex lg:w-96 shrink-0 flex-col bg-gorilla-card border border-gorilla-border rounded-2xl h-[calc(100vh-3rem)] sticky top-6 overflow-hidden">
             <div class="p-4 border-b border-gorilla-border flex items-center justify-between">
               <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i><h2 class="font-bold text-base">รายการขาย</h2></div>
-              ${cart.length > 0 ? `<button onclick="clearCart()" class="text-xs text-rose-400 hover:underline">ล้างตะกร้า</button>` : ''}
+              <button id="desktop-clear-cart-btn" onclick="clearCart()" class="text-xs text-rose-400 hover:underline ${cart.length > 0 ? '' : 'hidden'}">ล้างตะกร้า</button>
             </div>
             <div id="desktop-cart-body" class="flex-1 overflow-y-auto p-4 space-y-2.5">${renderCartItemsHTML()}</div>
             <div id="desktop-cart-footer" class="p-4 border-t border-gorilla-border bg-zinc-950/70">${renderCartFooterHTML()}</div>
@@ -796,9 +845,14 @@
       const prod = state.products.find(p => p.id === productId);
       if (!prod || prod.stock <= 0) return;
       const existing = cart.find(c => c.productId === productId);
-      if (existing) { if (existing.qty >= prod.stock) { showToast(`สต๊อก ${prod.name} มีเพียง ${prod.stock} ชิ้น`); return; } existing.qty += 1; }
-      else cart.push({ productId: prod.id, name: prod.name, category: prod.category, size: prod.size, price: prod.price, cost: prod.cost || 0, qty: 1 });
+      if (existing) {
+        if (existing.qty >= prod.stock) { showToast(`สต๊อก ${prod.name} มีเพียง ${prod.stock} ชิ้น`); return; }
+        existing.qty += 1;
+      } else {
+        cart.push({ productId: prod.id, name: prod.name, category: prod.category, size: prod.size, price: prod.price, cost: prod.cost || 0, qty: 1 });
+      }
       refreshCartAndGrid();
+      pushCartToFirebase();
     }
 
     function updateCartQty(productId, delta) {
@@ -810,15 +864,23 @@
       else if (prod && nextQty > prod.stock) { showToast(`สต๊อกคงเหลือ ${prod.stock} ชิ้น`); return; }
       else cart[idx].qty = nextQty;
       refreshCartAndGrid();
+      pushCartToFirebase();
     }
 
-    function clearCart() { cart = []; refreshCartAndGrid(); }
+    function clearCart() {
+      cart = [];
+      refreshCartAndGrid();
+      pushCartToFirebase();
+    }
+
     function refreshCartAndGrid() {
       renderPOSGrid();
       const dBody = document.getElementById('desktop-cart-body');
       const dFooter = document.getElementById('desktop-cart-footer');
+      const dClear = document.getElementById('desktop-clear-cart-btn');
       if (dBody) dBody.innerHTML = renderCartItemsHTML();
       if (dFooter) dFooter.innerHTML = renderCartFooterHTML();
+      if (dClear) dClear.classList.toggle('hidden', cart.length === 0);
       updateMobileCartUI();
       lucide.createIcons();
     }
@@ -851,7 +913,10 @@
     }
 
     function updateMobileCartUI() {
-      document.getElementById('mobile-cart-count').textContent = cart.reduce((s, i) => s + i.qty, 0);
+      const countEl = document.getElementById('mobile-cart-count');
+      if (countEl) countEl.textContent = cart.reduce((s, i) => s + i.qty, 0);
+      const mClear = document.getElementById('mobile-clear-cart-btn');
+      if (mClear) mClear.classList.toggle('hidden', cart.length === 0);
       const mBody = document.getElementById('mobile-cart-body');
       const mFooter = document.getElementById('mobile-cart-footer');
       if (mBody) mBody.innerHTML = renderCartItemsHTML();
@@ -937,12 +1002,11 @@
       };
 
       state.sales.unshift(saleRecord);
+      cart = [];
       saveLocalState();
+      refreshCartAndGrid();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'ADD_SALE', sale: saleRecord });
-
-      cart = [];
-      refreshCartAndGrid();
       showReceiptView(saleRecord);
     }
 
@@ -992,7 +1056,7 @@
       container.innerHTML = `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">ซิงค์ Real-time ผ่าน Firebase + เก็บลิงก์รูปกลางให้ชัดทุกเครื่อง</p></div>
+            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">อัปโหลดรูปจากมือถือหรือคอม ระบบจะซิงค์รูปชัดทุกเครื่องทันที</p></div>
             <div class="flex flex-wrap gap-2">
               <button onclick="openBulkImageModal()" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 border border-zinc-700"><i data-lucide="images" class="w-4 h-4"></i><span>ตั้งค่ารูปทั้งรุ่น</span></button>
               <button onclick="openProductFormModal()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>เพิ่มสินค้าใหม่</span></button>
@@ -1010,7 +1074,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             ${filtered.map(p => {
               const imgSrc = getProductImageSrc(p);
-              const isCloudImg = isSharedImageRef(p.image);
+              const isCloudImg = hasValidImageRef(imgSrc);
               return `
                 <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5 flex items-center gap-3.5">
                   <label class="relative w-16 h-20 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center cursor-pointer group">
@@ -1042,14 +1106,16 @@
     async function handleSingleProductImage(event, productId) {
       const file = event.target.files[0];
       if (!file) return;
-      const originalDataUrl = await readOriginalImageFile(file);
+      showToast('กำลังปรับความชัดและซิงค์ขึ้น Firebase...');
+      const cloudDataUrl = await compressImageForCloud(file, 600, 800, 0.85);
       const prod = state.products.find(p => p.id === productId);
       if (prod) {
-        await saveImageToDB(prod.id, originalDataUrl);
-        prod.image = '';
+        prod.image = cloudDataUrl;
+        await saveImageToDB(prod.id, cloudDataUrl);
         saveLocalState();
         renderCurrentView();
-        showToast(`อัปโหลดรูปลงเครื่องนี้สำหรับ ${prod.name} เรียบร้อย`);
+        await pushStateToFirebase();
+        showToast(`อัปเดตรูป ${prod.name} ซิงค์ทุกเครื่องแล้ว`);
       }
     }
 
@@ -1067,15 +1133,17 @@
       const categories = [...new Set(state.products.map(p => p.category))];
       const modal = document.getElementById('generic-modal');
       document.getElementById('generic-modal-content').innerHTML = `
-        <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">ตั้งค่ารูปภาพทั้งรุ่น (ทุกไซส์)</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+        <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">ตั้งค่ารูปภาพทั้งรุ่น (ซิงค์ทุกเครื่อง)</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <div class="p-5 space-y-4">
           <div><label class="block text-xs text-zinc-400 mb-1.5">1. เลือกรุ่นสินค้า</label><select id="bulk-category-select" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white">${categories.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
-          <div class="bg-zinc-900/80 border border-emerald-500/30 rounded-xl p-3.5 space-y-2">
-            <label class="block text-xs font-semibold text-emerald-400">ลิงก์รูปกลาง หรือ Path ใน GitHub (ซิงค์ชัดทุกเครื่อง)</label>
-            <input type="text" id="bulk-image-url" placeholder="เช่น assets/fighter.jpg หรือ https://..." class="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1.5">2. เลือกไฟล์รูปจากเครื่อง (ปรับ HD และซิงค์ทุกเครื่องทันที)</label>
+            <input type="file" id="bulk-image-file" accept="image/*" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-white file:text-black file:font-semibold" />
           </div>
-          <div class="text-center text-xs text-zinc-500">— หรือเลือกไฟล์ลงเครื่องนี้เครื่องเดียว —</div>
-          <div><input type="file" id="bulk-image-file" accept="image/*" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-white file:text-black file:font-semibold" /></div>
+          <div class="text-center text-xs text-zinc-500">— หรือใส่ลิงก์รูปภาพ URL —</div>
+          <div>
+            <input type="text" id="bulk-image-url" placeholder="https://... หรือ assets/fighter.jpg" class="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
           <button onclick="applyBulkImage()" class="w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200">อัปเดตรูปภาพทั้งรุ่น</button>
         </div>
       `;
@@ -1088,29 +1156,29 @@
       const fileInput = document.getElementById('bulk-image-file');
       const targets = state.products.filter(p => p.category === cat);
 
-      if (urlVal) {
-        for (const p of targets) { p.image = urlVal; await removeImageFromDB(p.id); }
-        saveLocalState();
-        await pushStateToFirebase();
-        pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
-        closeGenericModal(); renderCurrentView();
-        showToast(`ตั้งค่าลิงก์รูปรุ่น ${cat} ซิงค์ทุกเครื่องแล้ว`);
-        return;
+      let finalImg = urlVal;
+      if (!finalImg && fileInput.files && fileInput.files[0]) {
+        showToast('กำลังปรับความชัดและซิงค์ขึ้น Firebase...');
+        finalImg = await compressImageForCloud(fileInput.files[0], 600, 800, 0.85);
       }
-      if (!fileInput.files || !fileInput.files[0]) { showToast('กรุณาใส่ลิงก์รูปภาพ หรือเลือกไฟล์รูปก่อน'); return; }
-      const originalDataUrl = await readOriginalImageFile(fileInput.files[0]);
-      await saveCategoryImagesToDB(cat, originalDataUrl);
-      targets.forEach(p => { p.image = ''; });
+      if (!finalImg) { showToast('กรุณาเลือกไฟล์รูป หรือใส่ลิงก์รูปภาพก่อน'); return; }
+
+      for (const p of targets) {
+        p.image = finalImg;
+        if (finalImg.startsWith('data:')) await saveImageToDB(p.id, finalImg);
+      }
       saveLocalState();
       closeGenericModal(); renderCurrentView();
-      showToast(`อัปเดตรูปรุ่น ${cat} ลงเครื่องนี้สำเร็จ`);
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
+      showToast(`อัปเดตรูปรุ่น ${cat} ซิงค์ทุกเครื่องแล้ว`);
     }
 
     function openProductFormModal(productId = null) {
       const isEdit = !!productId;
       const prod = isEdit ? state.products.find(p => p.id === productId) : { name: '', category: 'Fighter', size: 100, price: 700, cost: 380, stock: 10, image: '' };
       const previewSrc = isEdit ? getProductImageSrc(prod) : '';
-      const sharedUrlVal = isEdit && isSharedImageRef(prod.image) ? prod.image : '';
+      const sharedUrlVal = (previewSrc && !previewSrc.startsWith('data:')) ? previewSrc : '';
       const modal = document.getElementById('generic-modal');
       document.getElementById('generic-modal-content').innerHTML = `
         <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">${isEdit ? 'แก้ไขข้อมูลสินค้า' : 'เพิ่มสินค้าใหม่'}</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
@@ -1124,8 +1192,8 @@
             <div class="flex-1"><label class="block text-xs text-zinc-400 mb-1">ชื่อสินค้า</label><input type="text" id="form-prod-name" required value="${prod.name}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
           </div>
           <div class="bg-zinc-900/80 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
-            <label class="block text-xs font-semibold text-emerald-400">ลิงก์รูปภาพกลาง (GitHub / Google Drive / URL)</label>
-            <input type="text" id="form-prod-image-url" value="${sharedUrlVal}" oninput="previewFormUrl(this.value)" placeholder="เช่น assets/fighter-100.jpg หรือ https://..." class="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white" />
+            <label class="block text-xs font-semibold text-emerald-400">ลิงก์รูปภาพ URL (ถ้าไม่เลือกไฟล์ด้านบน)</label>
+            <input type="text" id="form-prod-image-url" value="${sharedUrlVal}" oninput="previewFormUrl(this.value)" placeholder="https://... หรือ assets/fighter-100.jpg" class="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div><label class="block text-xs text-zinc-400 mb-1">รุ่น / หมวดหมู่</label><input type="text" id="form-prod-cat" required value="${prod.category}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
@@ -1159,10 +1227,10 @@
     async function previewFormImage(event) {
       const file = event.target.files[0];
       if (!file) return;
-      const originalDataUrl = await readOriginalImageFile(file);
-      window._tempFormImage = originalDataUrl;
+      const cloudDataUrl = await compressImageForCloud(file, 600, 800, 0.85);
+      window._tempFormImage = cloudDataUrl;
       document.getElementById('form-prod-image-url').value = '';
-      document.getElementById('form-prod-preview').src = originalDataUrl;
+      document.getElementById('form-prod-preview').src = cloudDataUrl;
       document.getElementById('form-prod-preview').classList.remove('hidden');
       document.getElementById('form-prod-placeholder').classList.add('hidden');
     }
@@ -1172,10 +1240,8 @@
       const targetId = productId || ('prod_' + Date.now());
       const urlInputVal = normalizeSharedImageUrl(document.getElementById('form-prod-image-url').value);
       const tempImg = window._tempFormImage || '';
-      let cloudImg = '';
-      if (urlInputVal) { cloudImg = urlInputVal; await removeImageFromDB(targetId); }
-      else if (tempImg.startsWith('data:')) { await saveImageToDB(targetId, tempImg); }
-      else if (isSharedImageRef(tempImg)) { cloudImg = normalizeSharedImageUrl(tempImg); }
+      const finalImg = urlInputVal || tempImg || '';
+      if (finalImg.startsWith('data:')) await saveImageToDB(targetId, finalImg);
 
       const data = {
         name: document.getElementById('form-prod-name').value.trim(),
@@ -1184,7 +1250,7 @@
         price: Number(document.getElementById('form-prod-price').value),
         cost: Number(document.getElementById('form-prod-cost').value),
         stock: Number(document.getElementById('form-prod-stock').value),
-        image: cloudImg
+        image: finalImg
       };
       if (productId) {
         const idx = state.products.findIndex(p => p.id === productId);
@@ -1193,19 +1259,19 @@
         state.products.unshift({ id: targetId, ...data });
       }
       saveLocalState();
+      closeGenericModal(); renderCurrentView();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
-      closeGenericModal(); renderCurrentView();
-      showToast('บันทึกข้อมูลสินค้าเรียบร้อย');
+      showToast('บันทึกข้อมูลและซิงค์รูปทุกเครื่องเรียบร้อย');
     }
 
     async function deleteProduct(productId) {
       if (!confirm('ยืนยันลบสินค้านี้?')) return;
       state.products = state.products.filter(p => p.id !== productId);
       saveLocalState();
+      closeGenericModal(); renderCurrentView();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
-      closeGenericModal(); renderCurrentView();
       showToast('ลบสินค้าเรียบร้อย');
     }
 
@@ -1268,9 +1334,9 @@
       const ex = { id: 'exp_' + Date.now(), title: document.getElementById('exp-title').value.trim(), amount: Number(document.getElementById('exp-amount').value), category: document.getElementById('exp-cat').value, date: new Date().toISOString() };
       state.expenses.unshift(ex);
       saveLocalState();
+      closeGenericModal(); renderCurrentView();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'ADD_EXPENSE', expense: ex });
-      closeGenericModal(); renderCurrentView();
       showToast('บันทึกรายจ่ายเรียบร้อย');
     }
 
@@ -1278,9 +1344,9 @@
       if (!confirm('ลบรายการรายจ่ายนี้?')) return;
       state.expenses = state.expenses.filter(e => e.id !== id);
       saveLocalState();
+      renderCurrentView();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'DELETE_EXPENSE', id });
-      renderCurrentView();
       showToast('ลบรายการเรียบร้อย');
     }
 
@@ -1336,9 +1402,9 @@
       sale.items.forEach(item => { const prod = state.products.find(p => p.id === item.productId); if (prod) prod.stock += item.qty; });
       state.sales.splice(idx, 1);
       saveLocalState();
+      renderCurrentView();
       await pushStateToFirebase();
       pushToSheetBackup({ action: 'VOID_SALE', saleId });
-      renderCurrentView();
       showToast(`ยกเลิกบิล ${sale.billNo} และคืนสต๊อกแล้ว`);
     }
 
@@ -1351,8 +1417,8 @@
 
           <div class="bg-gorilla-card border border-emerald-500/30 rounded-2xl p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-gorilla-border pb-3">
-              <div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="database" class="w-5 h-5"></i></div><div><h3 class="font-bold text-base text-white">Firebase Realtime Database</h3><p class="text-xs text-zinc-400">Node: /gorilla_pos</p></div></div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">เชื่อมต่อแล้ว</span>
+              <div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="database" class="w-5 h-5"></i></div><div><h3 class="font-bold text-base text-white">Firebase Realtime Database</h3><p class="text-xs text-zinc-400">Node: /gorilla_pos (ซิงค์รูป + สต๊อก + ตะกร้า)</p></div></div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">Real-Time</span>
             </div>
             <div><label class="block text-xs text-zinc-400 mb-1.5">Firebase Database URL</label><input type="url" id="fb-url-input" value="${currentFbUrl}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
             <div><label class="block text-xs text-zinc-400 mb-1.5">Google Apps Script Web App URL (สำรอง)</label><input type="url" id="sheet-url-input" value="${currentSheetUrl}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
@@ -1419,12 +1485,25 @@
     window.addEventListener('DOMContentLoaded', async () => {
       gorillaIconUrl = generateGorillaIcon();
       await loadAllImagesFromDB();
-      await migrateLegacyBase64Images();
       renderNavigation();
       renderCurrentView();
       updateSidebarStats();
       await fetchFirebaseOnce(false);
       subscribeFirebaseStream();
+
+      // ซิงค์อัตโนมัติเมื่อเปิดกลับมาที่หน้าแอปบน iPhone/iPad
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          fetchFirebaseOnce(false);
+          subscribeFirebaseStream();
+        }
+      });
+      // Polling สำรองทุก 4 วินาที เผื่อ Safari ตัด SSE ตอนพักจอ
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && !isSyncing) {
+          fetchFirebaseOnce(false);
+        }
+      }, 4000);
     });
   </script>
 </body>
