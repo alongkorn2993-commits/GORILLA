@@ -56,9 +56,8 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .glass-panel { background: rgba(20, 20, 23, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .pos-img-sharp {
-      image-rendering: -webkit-optimize-contrast;
-      image-rendering: crisp-edges;
+    .pos-img-smooth {
+      image-rendering: auto;
     }
     @media print {
       body * { visibility: hidden; }
@@ -185,13 +184,16 @@
   <!-- Image Preview Modal -->
   <div id="image-preview-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4">
     <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeImagePreview()"></div>
-    <div class="relative max-w-2xl w-full bg-gorilla-card border border-gorilla-border rounded-2xl overflow-hidden z-10">
-      <div class="px-4 py-3 border-b border-gorilla-border flex items-center justify-between">
-        <span id="image-preview-title" class="font-bold text-sm text-white"></span>
-        <button onclick="closeImagePreview()" class="p-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+    <div class="relative max-w-3xl w-full bg-gorilla-card border border-gorilla-border rounded-2xl overflow-hidden z-10 flex flex-col max-h-[90vh]">
+      <div class="px-4 py-3 border-b border-gorilla-border flex items-center justify-between gap-2">
+        <span id="image-preview-title" class="font-bold text-sm text-white truncate"></span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="preview-zoom-btn" type="button" onclick="togglePreviewZoom()" class="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white font-medium border border-zinc-700">ซูม 100%</button>
+          <button onclick="closeImagePreview()" class="p-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
       </div>
-      <div class="p-3 bg-zinc-950 flex items-center justify-center">
-        <img id="image-preview-img" src="" alt="" class="max-h-[75vh] w-auto object-contain rounded-lg" />
+      <div id="image-preview-stage" class="p-3 bg-zinc-950 flex items-center justify-center overflow-auto flex-1">
+        <img id="image-preview-img" src="" alt="" class="max-h-[75vh] w-auto object-contain rounded-lg pos-img-smooth transition-all" />
       </div>
     </div>
   </div>
@@ -233,12 +235,13 @@
     }
 
     // ==========================================
-    // 1B. INDEXEDDB SHARP IMAGE CACHE
+    // 1B. INDEXEDDB ORIGINAL IMAGE CACHE
     // ==========================================
     const IDB_NAME = 'gorilla_pos_images_db';
     const IDB_STORE = 'product_images';
     let idbPromise = null;
     const localImageCache = new Map();
+    let previewZoomed = false;
 
     function openImageDB() {
       if (idbPromise) return idbPromise;
@@ -307,12 +310,29 @@
       if (!prod) return;
       const src = getProductImageSrc(prod);
       if (!src) return;
+      previewZoomed = false;
       document.getElementById('image-preview-title').textContent = prod.name;
-      document.getElementById('image-preview-img').src = src;
+      const img = document.getElementById('image-preview-img');
+      img.src = src;
+      img.className = 'max-h-[75vh] w-auto object-contain rounded-lg pos-img-smooth transition-all';
+      document.getElementById('preview-zoom-btn').textContent = 'ซูม 100%';
       const modal = document.getElementById('image-preview-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       lucide.createIcons();
+    }
+
+    function togglePreviewZoom() {
+      previewZoomed = !previewZoomed;
+      const img = document.getElementById('image-preview-img');
+      const btn = document.getElementById('preview-zoom-btn');
+      if (previewZoomed) {
+        img.className = 'max-w-none max-h-none w-auto h-auto pos-img-smooth cursor-zoom-out';
+        btn.textContent = 'พอดีจอ';
+      } else {
+        img.className = 'max-h-[75vh] w-auto object-contain rounded-lg pos-img-smooth transition-all';
+        btn.textContent = 'ซูม 100%';
+      }
     }
 
     function closeImagePreview() {
@@ -558,6 +578,7 @@
     let cart = [];
     let posCategory = 'ALL';
     let posSearch = '';
+    let posCols = 3;
     let stockCategory = 'ALL';
     let stockSearch = '';
     let financeFilter = 'ALL';
@@ -592,7 +613,7 @@
       window._toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2400);
     }
 
-    function readFileAsDataUrl(file) {
+    function readOriginalImageFile(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -601,37 +622,9 @@
       });
     }
 
-    function prepareProductImage(file, maxSize = 1400, quality = 0.92) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-          const rawUrl = e.target.result;
-          const img = new Image();
-          img.onload = () => {
-            const maxSide = Math.max(img.width, img.height);
-            if (maxSide <= maxSize && file.size <= 1.2 * 1024 * 1024) {
-              resolve(rawUrl);
-              return;
-            }
-            const canvas = document.createElement('canvas');
-            let w = img.width, h = img.height;
-            if (w > h) { if (w > maxSize) { h = Math.round(h * maxSize / w); w = maxSize; } }
-            else { if (h > maxSize) { w = Math.round(w * maxSize / h); h = maxSize; } }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, w, h);
-            const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-            resolve(mime === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', quality));
-          };
-          img.onerror = () => resolve(rawUrl);
-          img.src = rawUrl;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+    function setPosCols(cols) {
+      posCols = cols;
+      renderCurrentView();
     }
 
     // ==========================================
@@ -687,6 +680,12 @@
     }
 
     // --- POS VIEW ---
+    function getPosGridClass() {
+      if (posCols === 2) return 'grid-cols-1 sm:grid-cols-2';
+      if (posCols === 4) return 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4';
+      return 'grid-cols-2 sm:grid-cols-2 xl:grid-cols-3';
+    }
+
     function renderPOSView(container) {
       const categories = ['ALL', 'Fighter', 'Nano', 'No brand'];
       const filtered = state.products.filter(p => {
@@ -698,7 +697,7 @@
       container.innerHTML = `
         <div class="flex flex-col lg:flex-row gap-6 items-start">
           <div class="flex-1 w-full min-w-0">
-            <div class="flex flex-col sm:flex-row gap-3 mb-4">
+            <div class="flex flex-col sm:flex-row gap-3 mb-3">
               <div class="relative flex-1">
                 <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
                 <input type="text" value="${posSearch}" oninput="posSearch = this.value; renderPOSGrid()"
@@ -714,7 +713,20 @@
                 `).join('')}
               </div>
             </div>
-            <div id="pos-product-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <span class="text-xs text-zinc-400">แสดงผลการ์ด (กดไอคอนขยายเพื่อดูรูปเต็ม / ซูม 100%)</span>
+              <div class="flex gap-1">
+                ${[2, 3, 4].map(n => `
+                  <button type="button" onclick="setPosCols(${n})"
+                    class="px-2.5 py-1 rounded-lg border text-xs transition ${posCols === n ? 'bg-white text-black border-white font-semibold' : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-white'}">
+                    ${n} คอลัมน์
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div id="pos-product-grid" class="grid ${getPosGridClass()} gap-3">
               ${renderPOSCardsHTML(filtered)}
             </div>
           </div>
@@ -742,14 +754,14 @@
         return `
           <div onclick="${outOfStock ? '' : `addToCart('${p.id}')`}"
             class="group relative bg-gorilla-card border ${qtyInCart > 0 ? 'border-white ring-1 ring-white/40' : 'border-gorilla-border'} rounded-2xl overflow-hidden flex flex-col transition select-none ${outOfStock ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-zinc-600 active:scale-[0.98]'}">
-            <div class="aspect-square bg-zinc-950 relative overflow-hidden flex items-center justify-center">
-              ${imgSrc ? `<img src="${imgSrc}" alt="${p.name}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-sharp group-hover:scale-105 transition duration-300" />`
+            <div class="aspect-[3/4] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
+              ${imgSrc ? `<img src="${imgSrc}" alt="${p.name}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-smooth" />`
                 : `<div class="flex flex-col items-center justify-center text-zinc-600 p-3 text-center"><span class="font-brand font-black text-2xl text-zinc-700 tracking-wider">${p.size}</span><span class="text-[11px] text-zinc-500 mt-1">${p.category}</span></div>`}
               <div class="absolute top-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-black/80 text-white border border-zinc-800 truncate">${p.category}</span>
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${p.stock <= 0 ? 'bg-rose-500/95 text-white' : p.stock <= state.settings.lowStockAlert ? 'bg-amber-500/95 text-black font-bold' : 'bg-black/80 text-zinc-200'}">${p.stock <= 0 ? 'หมด' : `เหลือ ${p.stock}`}</span>
               </div>
-              ${imgSrc ? `<button type="button" onclick="event.stopPropagation(); openImagePreview('${p.id}')" class="absolute bottom-1.5 left-1.5 p-1.5 rounded-lg bg-black/75 text-zinc-200 hover:text-white border border-zinc-800 opacity-80 group-hover:opacity-100 transition" title="ดูรูปเต็ม"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i></button>` : ''}
+              ${imgSrc ? `<button type="button" onclick="event.stopPropagation(); openImagePreview('${p.id}')" class="absolute bottom-1.5 left-1.5 p-1.5 rounded-lg bg-black/80 text-zinc-200 hover:text-white border border-zinc-700 transition" title="ดูรูปเต็ม"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i></button>` : ''}
               ${qtyInCart > 0 ? `<div class="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none"><span class="w-9 h-9 rounded-full bg-white text-black font-bold text-base flex items-center justify-center shadow-lg">${qtyInCart}</span></div>` : ''}
             </div>
             <div class="p-3 flex-1 flex flex-col justify-between">
@@ -771,7 +783,11 @@
         return matchCat && (!q || p.name.toLowerCase().includes(q) || String(p.size).includes(q) || p.category.toLowerCase().includes(q));
       });
       const grid = document.getElementById('pos-product-grid');
-      if (grid) { grid.innerHTML = renderPOSCardsHTML(filtered); lucide.createIcons(); }
+      if (grid) {
+        grid.className = `grid ${getPosGridClass()} gap-3`;
+        grid.innerHTML = renderPOSCardsHTML(filtered);
+        lucide.createIcons();
+      }
     }
 
     function addToCart(productId) {
@@ -982,7 +998,7 @@
       container.innerHTML = `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">เก็บรูปต้นฉบับคมชัดในเครื่อง (IndexedDB) และซิงค์สต๊อกขึ้น Google Sheets</p></div>
+            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">เก็บรูปต้นฉบับเต็มความละเอียดในเครื่อง (IndexedDB) และซิงค์สต๊อกขึ้น Google Sheets</p></div>
             <div class="flex flex-wrap gap-2">
               <button onclick="openBulkImageModal()" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 border border-zinc-700"><i data-lucide="images" class="w-4 h-4"></i><span>อัปโหลดรูปทั้งรุ่น</span></button>
               <button onclick="openProductFormModal()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>เพิ่มสินค้าใหม่</span></button>
@@ -1010,8 +1026,8 @@
               const imgSrc = getProductImageSrc(p);
               return `
                 <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5 flex items-center gap-3.5">
-                  <label class="relative w-16 h-16 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center cursor-pointer group">
-                    ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-sharp" />` : `<div class="text-center"><div class="font-brand font-bold text-sm text-zinc-500">${p.size}</div><i data-lucide="camera" class="w-3.5 h-3.5 text-zinc-500 mx-auto mt-0.5"></i></div>`}
+                  <label class="relative w-16 h-20 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center cursor-pointer group">
+                    ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-smooth" />` : `<div class="text-center"><div class="font-brand font-bold text-sm text-zinc-500">${p.size}</div><i data-lucide="camera" class="w-3.5 h-3.5 text-zinc-500 mx-auto mt-0.5"></i></div>`}
                     <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition"><i data-lucide="upload" class="w-4 h-4 text-white"></i></div>
                     <input type="file" accept="image/*" class="hidden" onchange="handleSingleProductImage(event, '${p.id}')" />
                   </label>
@@ -1039,15 +1055,15 @@
     async function handleSingleProductImage(event, productId) {
       const file = event.target.files[0];
       if (!file) return;
-      const sharpDataUrl = await prepareProductImage(file);
+      const originalDataUrl = await readOriginalImageFile(file);
       const prod = state.products.find(p => p.id === productId);
       if (prod) {
-        await saveImageToDB(prod.id, sharpDataUrl);
+        await saveImageToDB(prod.id, originalDataUrl);
         prod.image = '';
         saveLocalState();
         pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
         renderCurrentView();
-        showToast(`อัปโหลดรูป ${prod.name} เรียบร้อย`);
+        showToast(`อัปโหลดรูปต้นฉบับ ${prod.name} เรียบร้อย`);
       }
     }
 
@@ -1066,7 +1082,7 @@
       document.getElementById('generic-modal-content').innerHTML = `
         <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">อัปโหลดรูปภาพทั้งรุ่น (ทุกไซส์)</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <div class="p-5 space-y-4">
-          <p class="text-xs text-zinc-400">เลือกรุ่นสินค้า แล้วอัปโหลดรูปเดียว ระบบจะบันทึกรูปต้นฉบับคมชัดลงเครื่องให้ครบทุกไซส์ (100 - 190) และซิงค์สต๊อกขึ้น Google Sheets</p>
+          <p class="text-xs text-zinc-400">เลือกรุ่นสินค้า แล้วอัปโหลดรูปเดียว ระบบจะบันทึกไฟล์รูปต้นฉบับลงเครื่องให้ครบทุกไซส์ (100 - 190) โดยไม่ลดความละเอียด</p>
           <div><label class="block text-xs text-zinc-400 mb-1.5">เลือกรุ่นสินค้า</label><select id="bulk-category-select" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white">${categories.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
           <div><label class="block text-xs text-zinc-400 mb-1.5">เลือกไฟล์รูปภาพ</label><input type="file" id="bulk-image-file" accept="image/*" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-white file:text-black file:font-semibold" /></div>
           <button onclick="applyBulkImage()" class="w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200">อัปเดตรูปภาพทั้งรุ่น</button>
@@ -1080,14 +1096,14 @@
       const cat = document.getElementById('bulk-category-select').value;
       const fileInput = document.getElementById('bulk-image-file');
       if (!fileInput.files || !fileInput.files[0]) { showToast('กรุณาเลือกไฟล์รูปภาพก่อน'); return; }
-      const sharpDataUrl = await prepareProductImage(fileInput.files[0]);
-      await saveCategoryImagesToDB(cat, sharpDataUrl);
+      const originalDataUrl = await readOriginalImageFile(fileInput.files[0]);
+      await saveCategoryImagesToDB(cat, originalDataUrl);
       const count = state.products.filter(p => p.category === cat).length;
       saveLocalState();
       pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
       closeGenericModal();
       renderCurrentView();
-      showToast(`อัปเดตรูปรุ่น ${cat} จำนวน ${count} รายการสำเร็จ`);
+      showToast(`อัปเดตรูปต้นฉบับรุ่น ${cat} จำนวน ${count} รายการสำเร็จ`);
     }
 
     function openProductFormModal(productId = null) {
@@ -1099,8 +1115,8 @@
         <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">${isEdit ? 'แก้ไขข้อมูลสินค้า' : 'เพิ่มสินค้าใหม่'}</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <form onsubmit="saveProductForm(event, '${productId || ''}')" class="p-5 space-y-4">
           <div class="flex items-center gap-4">
-            <label class="w-20 h-20 rounded-2xl bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center cursor-pointer shrink-0 relative">
-              <img id="form-prod-preview" src="${previewSrc}" class="${previewSrc ? '' : 'hidden'} w-full h-full object-contain pos-img-sharp" />
+            <label class="w-20 h-24 rounded-2xl bg-zinc-950 border border-zinc-700 overflow-hidden flex items-center justify-center cursor-pointer shrink-0 relative">
+              <img id="form-prod-preview" src="${previewSrc}" class="${previewSrc ? '' : 'hidden'} w-full h-full object-contain pos-img-smooth" />
               <div id="form-prod-placeholder" class="${previewSrc ? 'hidden' : ''} text-center text-zinc-500"><i data-lucide="camera" class="w-5 h-5 mx-auto"></i><span class="text-[10px] block mt-1">เลือกรูป</span></div>
               <input type="file" accept="image/*" class="hidden" onchange="previewFormImage(event)" />
             </label>
@@ -1129,9 +1145,9 @@
     async function previewFormImage(event) {
       const file = event.target.files[0];
       if (!file) return;
-      const sharpDataUrl = await prepareProductImage(file);
-      window._tempFormImage = sharpDataUrl;
-      document.getElementById('form-prod-preview').src = sharpDataUrl;
+      const originalDataUrl = await readOriginalImageFile(file);
+      window._tempFormImage = originalDataUrl;
+      document.getElementById('form-prod-preview').src = originalDataUrl;
       document.getElementById('form-prod-preview').classList.remove('hidden');
       document.getElementById('form-prod-placeholder').classList.add('hidden');
     }
