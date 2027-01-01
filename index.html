@@ -56,9 +56,7 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .glass-panel { background: rgba(20, 20, 23, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .pos-img-smooth {
-      image-rendering: auto;
-    }
+    .pos-img-smooth { image-rendering: auto; }
     @media print {
       body * { visibility: hidden; }
       #receipt-print-area, #receipt-print-area * { visibility: visible; }
@@ -82,19 +80,19 @@
       </div>
       <div>
         <h1 class="font-brand font-black text-xl tracking-wider text-white leading-none">GORILLA</h1>
-        <span class="text-xs text-zinc-400 tracking-widest uppercase">Cloud POS</span>
+        <span class="text-xs text-zinc-400 tracking-widest uppercase">Firebase POS</span>
       </div>
     </div>
 
     <nav class="flex-1 px-3 py-5 space-y-1.5" id="desktop-nav"></nav>
 
     <div class="p-4 border-t border-gorilla-border space-y-2.5">
-      <div onclick="syncFromCloud(true)" class="cursor-pointer bg-zinc-900 hover:bg-zinc-800 rounded-xl px-3 py-2 border border-zinc-800 flex items-center justify-between transition">
-        <div class="flex items-center gap-2 text-xs">
-          <span id="sync-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
-          <span id="sync-status-text" class="text-zinc-300">ออฟไลน์ (Local)</span>
+      <div onclick="syncAllCloud(true)" class="cursor-pointer bg-zinc-900 hover:bg-zinc-800 rounded-xl px-3 py-2 border border-zinc-800 flex items-center justify-between transition">
+        <div class="flex items-center gap-2 text-xs min-w-0">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-zinc-500 shrink-0"></span>
+          <span id="sync-status-text" class="text-zinc-300 truncate">กำลังเชื่อม Firebase...</span>
         </div>
-        <i id="sync-spin-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 text-zinc-400"></i>
+        <i id="sync-spin-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
       </div>
 
       <div class="bg-zinc-900/90 rounded-xl p-3.5 border border-zinc-800/80">
@@ -119,14 +117,14 @@
       <div>
         <div class="flex items-center gap-2">
           <h1 class="font-brand font-black text-base tracking-wider text-white leading-none">GORILLA</h1>
-          <span id="mobile-sync-dot" onclick="syncFromCloud(true)" class="w-2.5 h-2.5 rounded-full bg-zinc-500 cursor-pointer" title="สถานะการเชื่อมต่อ Sheet"></span>
+          <span id="mobile-sync-dot" onclick="syncAllCloud(true)" class="w-2.5 h-2.5 rounded-full bg-zinc-500 cursor-pointer" title="สถานะ Firebase"></span>
         </div>
         <p id="mobile-page-subtitle" class="text-[11px] text-zinc-400 mt-0.5">ขายสินค้า</p>
       </div>
     </div>
 
     <div class="flex items-center gap-2">
-      <button onclick="syncFromCloud(true)" class="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 active:scale-95" title="ซิงค์ข้อมูล">
+      <button onclick="syncAllCloud(true)" class="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 active:scale-95" title="ซิงค์ข้อมูล">
         <i id="mobile-sync-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
       </button>
       <button onclick="openCartDrawer()" id="mobile-cart-btn" class="relative bg-white text-black px-3.5 py-2 rounded-xl font-semibold text-sm flex items-center gap-1.5 shadow-md active:scale-95 transition">
@@ -152,13 +150,8 @@
     <div class="absolute inset-x-0 bottom-0 max-h-[90vh] bg-gorilla-card border-t border-gorilla-border rounded-t-3xl flex flex-col shadow-2xl">
       <div class="w-12 h-1.5 bg-zinc-700 rounded-full mx-auto mt-3 mb-1"></div>
       <div class="px-5 py-3 border-b border-gorilla-border flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i>
-          <h3 class="font-bold text-lg">ตะกร้าสินค้า</h3>
-        </div>
-        <button onclick="closeCartDrawer()" class="p-2 text-zinc-400 hover:text-white rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+        <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i><h3 class="font-bold text-lg">ตะกร้าสินค้า</h3></div>
+        <button onclick="closeCartDrawer()" class="p-2 text-zinc-400 hover:text-white rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="mobile-cart-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
       <div id="mobile-cart-footer" class="p-4 border-t border-gorilla-border bg-zinc-950/90 pb-[calc(1rem+env(safe-area-inset-bottom))]"></div>
@@ -206,14 +199,13 @@
 
   <script>
     // ==========================================
-    // 1. GENERATE GORILLA HOME SCREEN ICON
+    // 1. HOME SCREEN ICON
     // ==========================================
     function generateGorillaIcon() {
       const canvas = document.getElementById('icon-canvas');
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, 512, 512);
-
       ctx.save();
       ctx.translate(106, 65);
       ctx.scale(1.5, 1.5);
@@ -222,12 +214,10 @@
       ctx.fill(new Path2D("M122 82 L78 82 C60 82 48 94 48 114 C48 136 62 150 86 150 L118 150 L102 132 L86 132 C72 132 66 124 66 114 C66 104 72 98 84 98 L122 98 L122 82 Z"));
       ctx.fill(new Path2D("M84 114 L106 114 L122 132 L98 132 Z"));
       ctx.restore();
-
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '900 44px "Montserrat", "Arial Black", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('GORILLA', 256, 395);
-
       const dataUrl = canvas.toDataURL('image/png');
       document.getElementById('apple-touch-icon').href = dataUrl;
       document.getElementById('favicon').href = dataUrl;
@@ -235,13 +225,28 @@
     }
 
     // ==========================================
-    // 1B. INDEXEDDB ORIGINAL IMAGE CACHE
+    // 1B. SHARED URL & INDEXEDDB CACHE
     // ==========================================
     const IDB_NAME = 'gorilla_pos_images_db';
     const IDB_STORE = 'product_images';
     let idbPromise = null;
     const localImageCache = new Map();
     let previewZoomed = false;
+
+    function normalizeSharedImageUrl(raw) {
+      const val = String(raw || '').trim();
+      if (!val) return '';
+      const driveMatch = val.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
+      if (driveMatch && driveMatch[1]) return `https://lh3.googleusercontent.com/d/${driveMatch[1]}`;
+      if (!val.startsWith('http://') && !val.startsWith('https://') && !val.startsWith('data:')) {
+        return val.replace(/^\/+/, '');
+      }
+      return val;
+    }
+
+    function isSharedImageRef(val) {
+      return !!val && !val.startsWith('data:');
+    }
 
     function openImageDB() {
       if (idbPromise) return idbPromise;
@@ -250,9 +255,7 @@
         const req = indexedDB.open(IDB_NAME, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains(IDB_STORE)) {
-            db.createObjectStore(IDB_STORE);
-          }
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -273,11 +276,40 @@
       });
     }
 
+    async function removeImageFromDB(key) {
+      localImageCache.delete(key);
+      const db = await openImageDB();
+      if (!db) return;
+      await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
+    async function clearAllLocalImageCache() {
+      localImageCache.clear();
+      const db = await openImageDB();
+      if (db) {
+        await new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+      state.products.forEach(p => {
+        if (p.image && p.image.startsWith('data:')) p.image = '';
+      });
+      saveLocalState();
+      renderCurrentView();
+      showToast('ล้างแคชรูปเก่าในเครื่องเรียบร้อย');
+    }
+
     async function saveCategoryImagesToDB(category, dataUrl) {
       const targets = state.products.filter(p => p.category === category);
-      for (const p of targets) {
-        await saveImageToDB(p.id, dataUrl);
-      }
+      for (const p of targets) await saveImageToDB(p.id, dataUrl);
     }
 
     async function loadAllImagesFromDB() {
@@ -285,23 +317,18 @@
       if (!db) return;
       await new Promise((resolve) => {
         const tx = db.transaction(IDB_STORE, 'readonly');
-        const store = tx.objectStore(IDB_STORE);
-        const req = store.openCursor();
+        const req = tx.objectStore(IDB_STORE).openCursor();
         req.onsuccess = () => {
           const cursor = req.result;
-          if (cursor) {
-            localImageCache.set(cursor.key, cursor.value);
-            cursor.continue();
-          } else {
-            resolve();
-          }
+          if (cursor) { localImageCache.set(cursor.key, cursor.value); cursor.continue(); }
+          else resolve();
         };
         req.onerror = () => resolve();
       });
     }
 
     function getProductImageSrc(product) {
-      if (product.image && product.image.startsWith('http')) return product.image;
+      if (product.image && isSharedImageRef(product.image)) return normalizeSharedImageUrl(product.image);
       return localImageCache.get(product.id) || (product.image && product.image.startsWith('data:') ? product.image : '');
     }
 
@@ -317,8 +344,7 @@
       img.className = 'max-h-[75vh] w-auto object-contain rounded-lg pos-img-smooth transition-all';
       document.getElementById('preview-zoom-btn').textContent = 'ซูม 100%';
       const modal = document.getElementById('image-preview-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
       lucide.createIcons();
     }
 
@@ -337,25 +363,34 @@
 
     function closeImagePreview() {
       const modal = document.getElementById('image-preview-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
     }
 
     // ==========================================
-    // 2. GOOGLE SHEETS REAL-TIME SYNC ENGINE
+    // 2. FIREBASE REAL-TIME + GOOGLE SHEETS SYNC
     // ==========================================
-    const STORAGE_KEY = 'gorilla_pos_v2';
+    const STORAGE_KEY = 'gorilla_pos_v3';
+    const FB_URL_KEY = 'gorilla_firebase_url';
     const SHEET_URL_KEY = 'gorilla_sheet_webapp_url';
+    const DEFAULT_FB_URL = 'https://gorilla-84149-default-rtdb.asia-southeast1.firebasedatabase.app';
     const DEFAULT_SHEET_URL = 'https://script.google.com/macros/s/AKfycbyVabWK4kgWYsdU3SvaCQ7W6IHBO8zpPohmJ4UgTBSZpDMJBeRaWJapJck8jb_FF7tT/exec';
+
+    let fbEventSource = null;
     let isSyncing = false;
-    let autoSyncTimer = null;
+    let lastLocalWriteAt = 0;
+
+    function getFirebaseUrl() {
+      const param = new URLSearchParams(window.location.search).get('fb');
+      if (param && param.startsWith('https://')) {
+        localStorage.setItem(FB_URL_KEY, param.replace(/\/+$/, ''));
+      }
+      return (localStorage.getItem(FB_URL_KEY) || DEFAULT_FB_URL).replace(/\/+$/, '');
+    }
 
     function getSheetUrl() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const paramUrl = urlParams.get('sheet');
-      if (paramUrl && paramUrl.startsWith('https://script.google.com/')) {
-        localStorage.setItem(SHEET_URL_KEY, paramUrl);
-        return paramUrl;
+      const param = new URLSearchParams(window.location.search).get('sheet');
+      if (param && param.startsWith('https://script.google.com/')) {
+        localStorage.setItem(SHEET_URL_KEY, param);
       }
       return localStorage.getItem(SHEET_URL_KEY) || DEFAULT_SHEET_URL;
     }
@@ -366,17 +401,15 @@
       const label = document.getElementById('sync-status-text');
       const spin1 = document.getElementById('sync-spin-icon');
       const spin2 = document.getElementById('mobile-sync-icon');
-
       const colors = {
         offline: 'bg-zinc-500',
         syncing: 'bg-amber-400 animate-ping',
         online: 'bg-emerald-400',
         error: 'bg-rose-500'
       };
-      if (dot) dot.className = `w-2 h-2 rounded-full ${colors[status] || colors.offline}`;
+      if (dot) dot.className = `w-2 h-2 rounded-full shrink-0 ${colors[status] || colors.offline}`;
       if (mDot) mDot.className = `w-2.5 h-2.5 rounded-full cursor-pointer ${colors[status] || colors.offline}`;
       if (label) label.textContent = text;
-
       if (status === 'syncing') {
         if (spin1) spin1.classList.add('animate-spin');
         if (spin2) spin2.classList.add('animate-spin');
@@ -386,87 +419,113 @@
       }
     }
 
-    function buildLightweightProductsHash(products) {
-      return JSON.stringify((products || []).map(p => [p.id, p.name, p.category, p.size, p.price, p.cost, p.stock]));
+    function applyCloudSnapshot(cloudData, manual = false) {
+      if (!cloudData) return;
+      const localById = new Map(state.products.map(p => [p.id, p]));
+      if (Array.isArray(cloudData.products) && cloudData.products.length > 0) {
+        state.products = cloudData.products.map(cp => {
+          const lp = localById.get(cp.id);
+          const cImg = isSharedImageRef(cp.image) ? normalizeSharedImageUrl(cp.image) : '';
+          const lImg = lp && isSharedImageRef(lp.image) ? normalizeSharedImageUrl(lp.image) : '';
+          return { ...cp, image: cImg || lImg || '' };
+        });
+      }
+      if (Array.isArray(cloudData.sales)) state.sales = cloudData.sales;
+      if (Array.isArray(cloudData.expenses)) state.expenses = cloudData.expenses;
+      if (cloudData.settings) state.settings = { ...state.settings, ...cloudData.settings };
+
+      saveLocalState();
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      if (activeTag !== 'INPUT' && activeTag !== 'SELECT') {
+        if (currentTab === 'pos') renderPOSGrid();
+        else renderCurrentView();
+      }
+      updateSidebarStats();
+      const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setSyncUI('online', `Firebase ${nowTime}`);
+      if (manual) showToast('ซิงค์ข้อมูลจาก Firebase แล้ว');
+    }
+
+    async function fetchFirebaseOnce(manual = false) {
+      const fbUrl = getFirebaseUrl();
+      if (!fbUrl || isSyncing) return;
+      isSyncing = true;
+      setSyncUI('syncing', 'กำลังซิงค์ Firebase...');
+      try {
+        const res = await fetch(`${fbUrl}/gorilla_pos.json?t=${Date.now()}`);
+        const data = await res.json();
+        if (data && Array.isArray(data.products) && data.products.length > 0) {
+          applyCloudSnapshot(data, manual);
+        } else {
+          // Seed initial data to Firebase if empty
+          await pushStateToFirebase();
+          setSyncUI('online', 'Firebase พร้อมใช้งาน');
+        }
+      } catch (err) {
+        setSyncUI('error', 'Firebase เชื่อมต่อไม่ได้');
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    function subscribeFirebaseStream() {
+      const fbUrl = getFirebaseUrl();
+      if (!fbUrl || !('EventSource' in window)) return;
+      if (fbEventSource) { fbEventSource.close(); fbEventSource = null; }
+      try {
+        fbEventSource = new EventSource(`${fbUrl}/gorilla_pos.json`);
+        fbEventSource.addEventListener('put', (e) => {
+          if (Date.now() - lastLocalWriteAt < 1200) return;
+          try {
+            const payload = JSON.parse(e.data);
+            if (payload.path === '/' && payload.data) {
+              applyCloudSnapshot(payload.data, false);
+            } else if (payload.path === '/products' && Array.isArray(payload.data)) {
+              applyCloudSnapshot({ products: payload.data }, false);
+            } else if (payload.path === '/sales' && Array.isArray(payload.data)) {
+              applyCloudSnapshot({ sales: payload.data }, false);
+            } else if (payload.path === '/expenses' && Array.isArray(payload.data)) {
+              applyCloudSnapshot({ expenses: payload.data }, false);
+            }
+          } catch (_) {}
+        });
+      } catch (_) {}
     }
 
     function buildCloudProductsPayload(products) {
       return (products || []).map(p => ({
         ...p,
-        image: (p.image && p.image.startsWith('http')) ? p.image : ''
+        image: isSharedImageRef(p.image) ? normalizeSharedImageUrl(p.image) : ''
       }));
     }
 
-    async function syncFromCloud(manual = false) {
-      const url = getSheetUrl();
-      if (!url) {
-        setSyncUI('offline', 'ยังไม่เชื่อม Google Sheet');
-        return;
-      }
-      if (isSyncing) return;
-      isSyncing = true;
-      setSyncUI('syncing', 'กำลังซิงค์ข้อมูล...');
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
-
+    async function pushStateToFirebase() {
+      const fbUrl = getFirebaseUrl();
+      if (!fbUrl) return;
+      lastLocalWriteAt = Date.now();
+      const body = {
+        products: buildCloudProductsPayload(state.products),
+        sales: state.sales,
+        expenses: state.expenses,
+        settings: state.settings,
+        updatedAt: new Date().toISOString()
+      };
       try {
-        const res = await fetch(url + '?t=' + Date.now(), { signal: controller.signal });
-        const json = await res.json();
-        if (json.status === 'ok' && json.data) {
-          const prevHash = JSON.stringify({
-            p: buildLightweightProductsHash(state.products),
-            s: state.sales.length,
-            e: state.expenses.length
-          });
-
-          if (Array.isArray(json.data.products) && json.data.products.length > 0) {
-            const localById = new Map(state.products.map(p => [p.id, p]));
-            state.products = json.data.products.map(cloudProd => {
-              const localProd = localById.get(cloudProd.id);
-              const cloudImg = (cloudProd.image && cloudProd.image.startsWith('http')) ? cloudProd.image : '';
-              const keepImage = cloudImg || (localProd && localProd.image && localProd.image.startsWith('http') ? localProd.image : '');
-              return { ...cloudProd, image: keepImage };
-            });
-          }
-
-          state.sales = json.data.sales || [];
-          state.expenses = json.data.expenses || [];
-          if (json.data.settings) state.settings = { ...state.settings, ...json.data.settings };
-          saveLocalState();
-
-          const newHash = JSON.stringify({
-            p: buildLightweightProductsHash(state.products),
-            s: state.sales.length,
-            e: state.expenses.length
-          });
-          if (prevHash !== newHash || manual) {
-            const activeTag = document.activeElement ? document.activeElement.tagName : '';
-            if (activeTag !== 'INPUT' && activeTag !== 'SELECT') {
-              if (currentTab === 'pos') renderPOSGrid();
-              else renderCurrentView();
-            }
-            updateSidebarStats();
-          }
-          const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          setSyncUI('online', `ซิงค์ล่าสุด ${nowTime}`);
-          if (manual) showToast('อัปเดตข้อมูลจาก Google Sheets แล้ว');
-        } else {
-          setSyncUI('error', 'ซิงค์ไม่สำเร็จ');
-        }
+        await fetch(`${fbUrl}/gorilla_pos.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const nowTime = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setSyncUI('online', `Firebase ${nowTime}`);
       } catch (err) {
-        setSyncUI('error', 'ขาดการเชื่อมต่อ Sheet');
-        if (manual) showToast('ไม่สามารถเชื่อมต่อ Google Sheets ได้');
-      } finally {
-        clearTimeout(timeoutId);
-        isSyncing = false;
+        setSyncUI('error', 'ส่ง Firebase ไม่สำเร็จ');
       }
     }
 
-    async function pushToCloud(payload) {
+    async function pushToSheetBackup(payload) {
       const url = getSheetUrl();
       if (!url) return;
-      setSyncUI('syncing', 'กำลังส่งข้อมูลขึ้น Sheet...');
       try {
         const safePayload = payload.action === 'SYNC_PRODUCTS'
           ? { ...payload, products: buildCloudProductsPayload(payload.products) }
@@ -477,19 +536,11 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(safePayload)
         });
-        setTimeout(() => syncFromCloud(false), 2000);
-      } catch (err) {
-        setSyncUI('error', 'ส่งข้อมูลไม่สำเร็จ');
-      }
+      } catch (_) {}
     }
 
-    function startAutoSync() {
-      if (autoSyncTimer) clearInterval(autoSyncTimer);
-      autoSyncTimer = setInterval(() => {
-        if (!document.hidden && getSheetUrl()) {
-          syncFromCloud(false);
-        }
-      }, 20000);
+    async function syncAllCloud(manual = false) {
+      await fetchFirebaseOnce(manual);
     }
 
     // ==========================================
@@ -511,7 +562,7 @@
             id: `prod_${idCounter++}`,
             name: `${model.name} Size ${size}`,
             category: model.name,
-            size: size,
+            size,
             price: isLow ? model.priceLow : model.priceHigh,
             cost: isLow ? model.costLow : model.costHigh,
             stock: 10,
@@ -524,22 +575,17 @@
 
     function loadLocalState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('gorilla_pos_v2');
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.products)) return parsed;
         }
-      } catch (e) {}
+      } catch (_) {}
       const initialState = {
         products: createInitialProducts(),
         sales: [],
         expenses: [],
-        settings: {
-          shopName: 'GORILLA',
-          shopSubtitle: 'Official Store & POS',
-          receiptFooter: 'ขอบคุณที่อุดหนุน GORILLA ครับ',
-          lowStockAlert: 3
-        }
+        settings: { shopName: 'GORILLA', shopSubtitle: 'Official Store & POS', receiptFooter: 'ขอบคุณที่อุดหนุน GORILLA ครับ', lowStockAlert: 3 }
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(initialState));
       return initialState;
@@ -549,16 +595,11 @@
       try {
         const lightweightState = {
           ...state,
-          products: state.products.map(p => ({
-            ...p,
-            image: (p.image && p.image.startsWith('http')) ? p.image : ''
-          }))
+          products: state.products.map(p => ({ ...p, image: isSharedImageRef(p.image) ? normalizeSharedImageUrl(p.image) : '' }))
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(lightweightState));
         updateSidebarStats();
-      } catch (e) {
-        console.warn('LocalStorage quota warning:', e);
-      }
+      } catch (_) {}
     }
 
     async function migrateLegacyBase64Images() {
@@ -607,12 +648,10 @@
     function showToast(msg) {
       const toast = document.getElementById('toast');
       document.getElementById('toast-msg').textContent = msg;
-      toast.classList.remove('hidden');
-      toast.classList.add('flex');
+      toast.classList.remove('hidden'); toast.classList.add('flex');
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2400);
     }
-
     function readOriginalImageFile(file) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -621,11 +660,7 @@
         reader.readAsDataURL(file);
       });
     }
-
-    function setPosCols(cols) {
-      posCols = cols;
-      renderCurrentView();
-    }
+    function setPosCols(cols) { posCols = cols; renderCurrentView(); }
 
     // ==========================================
     // 5. NAVIGATION & VIEWS
@@ -643,12 +678,10 @@
         const active = currentTab === item.id;
         return `<button onclick="switchTab('${item.id}')" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-sm transition ${active ? 'bg-white text-black font-semibold shadow-md' : 'text-zinc-400 hover:text-white hover:bg-zinc-900'}"><i data-lucide="${item.icon}" class="w-5 h-5"></i><span>${item.label}</span></button>`;
       }).join('');
-
       document.getElementById('mobile-nav').innerHTML = NAV_ITEMS.map(item => {
         const active = currentTab === item.id;
         return `<button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center gap-1 transition ${active ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}"><div class="p-1.5 rounded-xl ${active ? 'bg-white text-black' : ''}"><i data-lucide="${item.icon}" class="w-4 h-4"></i></div><span class="text-[10px] font-medium leading-none">${item.label}</span></button>`;
       }).join('');
-
       const activeItem = NAV_ITEMS.find(i => i.id === currentTab);
       document.getElementById('mobile-page-subtitle').textContent = activeItem ? activeItem.label : '';
       document.getElementById('mobile-cart-btn').style.display = currentTab === 'pos' ? 'flex' : 'none';
@@ -662,13 +695,7 @@
       if (el) el.textContent = formatMoney(todaySales);
     }
 
-    function switchTab(tab) {
-      currentTab = tab;
-      renderNavigation();
-      renderCurrentView();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
+    function switchTab(tab) { currentTab = tab; renderNavigation(); renderCurrentView(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     function renderCurrentView() {
       const container = document.getElementById('app-content');
       if (currentTab === 'pos') renderPOSView(container);
@@ -679,7 +706,6 @@
       lucide.createIcons();
     }
 
-    // --- POS VIEW ---
     function getPosGridClass() {
       if (posCols === 2) return 'grid-cols-1 sm:grid-cols-2';
       if (posCols === 4) return 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4';
@@ -693,44 +719,26 @@
         const q = posSearch.trim().toLowerCase();
         return matchCat && (!q || p.name.toLowerCase().includes(q) || String(p.size).includes(q) || p.category.toLowerCase().includes(q));
       });
-
       container.innerHTML = `
         <div class="flex flex-col lg:flex-row gap-6 items-start">
           <div class="flex-1 w-full min-w-0">
             <div class="flex flex-col sm:flex-row gap-3 mb-3">
               <div class="relative flex-1">
                 <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" value="${posSearch}" oninput="posSearch = this.value; renderPOSGrid()"
-                  placeholder="ค้นหารุ่น หรือ ไซส์ (เช่น 120, Fighter)..."
-                  class="w-full bg-gorilla-card border border-gorilla-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white transition" />
+                <input type="text" value="${posSearch}" oninput="posSearch = this.value; renderPOSGrid()" placeholder="ค้นหารุ่น หรือ ไซส์ (เช่น 120, Fighter)..." class="w-full bg-gorilla-card border border-gorilla-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white transition" />
               </div>
               <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-                ${categories.map(cat => `
-                  <button onclick="posCategory = '${cat}'; renderCurrentView()"
-                    class="px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap border transition ${posCategory === cat ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border hover:text-white'}">
-                    ${cat === 'ALL' ? 'ทั้งหมด' : cat}
-                  </button>
-                `).join('')}
+                ${categories.map(cat => `<button onclick="posCategory = '${cat}'; renderCurrentView()" class="px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap border transition ${posCategory === cat ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border hover:text-white'}">${cat === 'ALL' ? 'ทั้งหมด' : cat}</button>`).join('')}
               </div>
             </div>
-
             <div class="flex items-center justify-between gap-2 mb-4">
               <span class="text-xs text-zinc-400">แสดงผลการ์ด (กดไอคอนขยายเพื่อดูรูปเต็ม / ซูม 100%)</span>
               <div class="flex gap-1">
-                ${[2, 3, 4].map(n => `
-                  <button type="button" onclick="setPosCols(${n})"
-                    class="px-2.5 py-1 rounded-lg border text-xs transition ${posCols === n ? 'bg-white text-black border-white font-semibold' : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-white'}">
-                    ${n} คอลัมน์
-                  </button>
-                `).join('')}
+                ${[2, 3, 4].map(n => `<button type="button" onclick="setPosCols(${n})" class="px-2.5 py-1 rounded-lg border text-xs transition ${posCols === n ? 'bg-white text-black border-white font-semibold' : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-white'}">${n} คอลัมน์</button>`).join('')}
               </div>
             </div>
-
-            <div id="pos-product-grid" class="grid ${getPosGridClass()} gap-3">
-              ${renderPOSCardsHTML(filtered)}
-            </div>
+            <div id="pos-product-grid" class="grid ${getPosGridClass()} gap-3">${renderPOSCardsHTML(filtered)}</div>
           </div>
-
           <div class="hidden lg:flex lg:w-96 shrink-0 flex-col bg-gorilla-card border border-gorilla-border rounded-2xl h-[calc(100vh-3rem)] sticky top-6 overflow-hidden">
             <div class="p-4 border-b border-gorilla-border flex items-center justify-between">
               <div class="flex items-center gap-2"><i data-lucide="shopping-bag" class="w-5 h-5 text-white"></i><h2 class="font-bold text-base">รายการขาย</h2></div>
@@ -752,11 +760,9 @@
         const outOfStock = p.stock <= 0;
         const imgSrc = getProductImageSrc(p);
         return `
-          <div onclick="${outOfStock ? '' : `addToCart('${p.id}')`}"
-            class="group relative bg-gorilla-card border ${qtyInCart > 0 ? 'border-white ring-1 ring-white/40' : 'border-gorilla-border'} rounded-2xl overflow-hidden flex flex-col transition select-none ${outOfStock ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-zinc-600 active:scale-[0.98]'}">
+          <div onclick="${outOfStock ? '' : `addToCart('${p.id}')`}" class="group relative bg-gorilla-card border ${qtyInCart > 0 ? 'border-white ring-1 ring-white/40' : 'border-gorilla-border'} rounded-2xl overflow-hidden flex flex-col transition select-none ${outOfStock ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer hover:border-zinc-600 active:scale-[0.98]'}">
             <div class="aspect-[3/4] bg-zinc-950 relative overflow-hidden flex items-center justify-center">
-              ${imgSrc ? `<img src="${imgSrc}" alt="${p.name}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-smooth" />`
-                : `<div class="flex flex-col items-center justify-center text-zinc-600 p-3 text-center"><span class="font-brand font-black text-2xl text-zinc-700 tracking-wider">${p.size}</span><span class="text-[11px] text-zinc-500 mt-1">${p.category}</span></div>`}
+              ${imgSrc ? `<img src="${imgSrc}" alt="${p.name}" loading="lazy" decoding="async" class="w-full h-full object-contain pos-img-smooth" />` : `<div class="flex flex-col items-center justify-center text-zinc-600 p-3 text-center"><span class="font-brand font-black text-2xl text-zinc-700 tracking-wider">${p.size}</span><span class="text-[11px] text-zinc-500 mt-1">${p.category}</span></div>`}
               <div class="absolute top-1.5 inset-x-1.5 flex items-center justify-between gap-1 pointer-events-none">
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-black/80 text-white border border-zinc-800 truncate">${p.category}</span>
                 <span class="px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0 ${p.stock <= 0 ? 'bg-rose-500/95 text-white' : p.stock <= state.settings.lowStockAlert ? 'bg-amber-500/95 text-black font-bold' : 'bg-black/80 text-zinc-200'}">${p.stock <= 0 ? 'หมด' : `เหลือ ${p.stock}`}</span>
@@ -783,23 +789,15 @@
         return matchCat && (!q || p.name.toLowerCase().includes(q) || String(p.size).includes(q) || p.category.toLowerCase().includes(q));
       });
       const grid = document.getElementById('pos-product-grid');
-      if (grid) {
-        grid.className = `grid ${getPosGridClass()} gap-3`;
-        grid.innerHTML = renderPOSCardsHTML(filtered);
-        lucide.createIcons();
-      }
+      if (grid) { grid.className = `grid ${getPosGridClass()} gap-3`; grid.innerHTML = renderPOSCardsHTML(filtered); lucide.createIcons(); }
     }
 
     function addToCart(productId) {
       const prod = state.products.find(p => p.id === productId);
       if (!prod || prod.stock <= 0) return;
       const existing = cart.find(c => c.productId === productId);
-      if (existing) {
-        if (existing.qty >= prod.stock) { showToast(`สต๊อก ${prod.name} มีเพียง ${prod.stock} ชิ้น`); return; }
-        existing.qty += 1;
-      } else {
-        cart.push({ productId: prod.id, name: prod.name, category: prod.category, size: prod.size, price: prod.price, cost: prod.cost || 0, qty: 1 });
-      }
+      if (existing) { if (existing.qty >= prod.stock) { showToast(`สต๊อก ${prod.name} มีเพียง ${prod.stock} ชิ้น`); return; } existing.qty += 1; }
+      else cart.push({ productId: prod.id, name: prod.name, category: prod.category, size: prod.size, price: prod.price, cost: prod.cost || 0, qty: 1 });
       refreshCartAndGrid();
     }
 
@@ -847,9 +845,7 @@
         <div class="space-y-3">
           <div class="flex justify-between text-sm text-zinc-400"><span>จำนวนรวม</span><span>${totalQty} ชิ้น</span></div>
           <div class="flex justify-between items-baseline"><span class="text-sm font-medium text-zinc-300">ยอดสุทธิ</span><span class="text-2xl font-bold text-white">${formatMoney(totalAmount)}</span></div>
-          <button onclick="openCheckoutModal()" ${cart.length === 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-xl font-bold text-base transition flex items-center justify-center gap-2 ${cart.length === 0 ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed' : 'bg-white text-black hover:bg-zinc-200 shadow-lg'}">
-            <i data-lucide="banknote" class="w-5 h-5"></i><span>ชำระเงิน (${formatMoney(totalAmount)})</span>
-          </button>
+          <button onclick="openCheckoutModal()" ${cart.length === 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-xl font-bold text-base transition flex items-center justify-center gap-2 ${cart.length === 0 ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed' : 'bg-white text-black hover:bg-zinc-200 shadow-lg'}"><i data-lucide="banknote" class="w-5 h-5"></i><span>ชำระเงิน (${formatMoney(totalAmount)})</span></button>
         </div>
       `;
     }
@@ -865,7 +861,6 @@
     function openCartDrawer() { updateMobileCartUI(); document.getElementById('cart-drawer').classList.remove('hidden'); lucide.createIcons(); }
     function closeCartDrawer() { document.getElementById('cart-drawer').classList.add('hidden'); }
 
-    // --- CHECKOUT & RECEIPT ---
     function openCheckoutModal() {
       if (cart.length === 0) return;
       closeCartDrawer();
@@ -916,7 +911,7 @@
       el.className = diff < 0 ? 'text-lg font-bold text-rose-400' : 'text-lg font-bold text-emerald-400';
     }
 
-    function confirmSale() {
+    async function confirmSale() {
       const totalAmount = cart.reduce((s, i) => s + i.price * i.qty, 0);
       const totalCost = cart.reduce((s, i) => s + (i.cost || 0) * i.qty, 0);
       const method = window._selectedPayMethod || 'เงินสด';
@@ -943,7 +938,8 @@
 
       state.sales.unshift(saleRecord);
       saveLocalState();
-      pushToCloud({ action: 'ADD_SALE', sale: saleRecord });
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'ADD_SALE', sale: saleRecord });
 
       cart = [];
       refreshCartAndGrid();
@@ -983,7 +979,6 @@
 
     function closeCheckoutModal() { const m = document.getElementById('checkout-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
 
-    // --- STOCK VIEW ---
     function renderStockView(container) {
       const categories = ['ALL', 'Fighter', 'Nano', 'No brand'];
       const totalItems = state.products.reduce((s, p) => s + p.stock, 0);
@@ -994,36 +989,28 @@
         const q = stockSearch.trim().toLowerCase();
         return matchCat && (!q || p.name.toLowerCase().includes(q) || String(p.size).includes(q));
       });
-
       container.innerHTML = `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">เก็บรูปต้นฉบับเต็มความละเอียดในเครื่อง (IndexedDB) และซิงค์สต๊อกขึ้น Google Sheets</p></div>
+            <div><h2 class="text-xl font-bold text-white">จัดการสต๊อกสินค้า</h2><p class="text-xs text-zinc-400">ซิงค์ Real-time ผ่าน Firebase + เก็บลิงก์รูปกลางให้ชัดทุกเครื่อง</p></div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="openBulkImageModal()" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 border border-zinc-700"><i data-lucide="images" class="w-4 h-4"></i><span>อัปโหลดรูปทั้งรุ่น</span></button>
+              <button onclick="openBulkImageModal()" class="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 border border-zinc-700"><i data-lucide="images" class="w-4 h-4"></i><span>ตั้งค่ารูปทั้งรุ่น</span></button>
               <button onclick="openProductFormModal()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>เพิ่มสินค้าใหม่</span></button>
             </div>
           </div>
-
           <div class="grid grid-cols-3 gap-3">
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5"><div class="text-xs text-zinc-400">สต๊อกรวมทั้งหมด</div><div class="text-lg sm:text-2xl font-bold text-white mt-1">${totalItems.toLocaleString()} <span class="text-xs font-normal text-zinc-400">ชิ้น</span></div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5"><div class="text-xs text-zinc-400">มูลค่าราคาขายรวม</div><div class="text-lg sm:text-2xl font-bold text-white mt-1">${formatMoney(totalStockValue)}</div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5"><div class="text-xs text-zinc-400">สินค้าใกล้หมด</div><div class="text-lg sm:text-2xl font-bold ${lowStockCount > 0 ? 'text-amber-400' : 'text-emerald-400'} mt-1">${lowStockCount} <span class="text-xs font-normal text-zinc-400">รายการ</span></div></div>
           </div>
-
           <div class="flex flex-col sm:flex-row gap-3">
-            <div class="relative flex-1">
-              <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input type="text" value="${stockSearch}" oninput="stockSearch = this.value; renderCurrentView()" placeholder="ค้นหาชื่อรุ่น หรือ ไซส์..." class="w-full bg-gorilla-card border border-gorilla-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
-            </div>
-            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
-              ${categories.map(cat => `<button onclick="stockCategory = '${cat}'; renderCurrentView()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap border ${stockCategory === cat ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border'}">${cat === 'ALL' ? 'ทั้งหมด' : cat}</button>`).join('')}
-            </div>
+            <div class="relative flex-1"><i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i><input type="text" value="${stockSearch}" oninput="stockSearch = this.value; renderCurrentView()" placeholder="ค้นหาชื่อรุ่น หรือ ไซส์..." class="w-full bg-gorilla-card border border-gorilla-border rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" /></div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${categories.map(cat => `<button onclick="stockCategory = '${cat}'; renderCurrentView()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap border ${stockCategory === cat ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border'}">${cat === 'ALL' ? 'ทั้งหมด' : cat}</button>`).join('')}</div>
           </div>
-
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             ${filtered.map(p => {
               const imgSrc = getProductImageSrc(p);
+              const isCloudImg = isSharedImageRef(p.image);
               return `
                 <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-3.5 flex items-center gap-3.5">
                   <label class="relative w-16 h-20 rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center cursor-pointer group">
@@ -1032,7 +1019,7 @@
                     <input type="file" accept="image/*" class="hidden" onchange="handleSingleProductImage(event, '${p.id}')" />
                   </label>
                   <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-800 text-zinc-300">${p.category}</span><span class="text-xs text-zinc-400">Size ${p.size}</span></div>
+                    <div class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-800 text-zinc-300">${p.category}</span><span class="text-xs text-zinc-400">Size ${p.size}</span>${isCloudImg ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/20 text-emerald-400">ซิงค์ทุกเครื่อง</span>` : ''}</div>
                     <h3 class="font-semibold text-sm text-white truncate mt-0.5">${p.name}</h3>
                     <div class="text-sm font-bold text-white mt-0.5">${formatMoney(p.price)}</div>
                   </div>
@@ -1042,7 +1029,7 @@
                       <span class="w-8 text-center text-xs font-bold ${p.stock <= state.settings.lowStockAlert ? 'text-amber-400' : 'text-white'}">${p.stock}</span>
                       <button onclick="adjustStock('${p.id}', 1)" class="w-6 h-6 rounded bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-white"><i data-lucide="plus" class="w-3 h-3"></i></button>
                     </div>
-                    <button onclick="openProductFormModal('${p.id}')" class="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1"><i data-lucide="edit-3" class="w-3 h-3"></i> แก้ไข</button>
+                    <button onclick="openProductFormModal('${p.id}')" class="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1"><i data-lucide="edit-3" class="w-3 h-3"></i> แก้ไข / ลิงก์รูป</button>
                   </div>
                 </div>
               `;
@@ -1061,55 +1048,69 @@
         await saveImageToDB(prod.id, originalDataUrl);
         prod.image = '';
         saveLocalState();
-        pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
         renderCurrentView();
-        showToast(`อัปโหลดรูปต้นฉบับ ${prod.name} เรียบร้อย`);
+        showToast(`อัปโหลดรูปลงเครื่องนี้สำหรับ ${prod.name} เรียบร้อย`);
       }
     }
 
-    function adjustStock(productId, delta) {
+    async function adjustStock(productId, delta) {
       const prod = state.products.find(p => p.id === productId);
       if (!prod) return;
       prod.stock = Math.max(0, prod.stock + delta);
       saveLocalState();
-      pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
       renderCurrentView();
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
     }
 
     function openBulkImageModal() {
       const categories = [...new Set(state.products.map(p => p.category))];
       const modal = document.getElementById('generic-modal');
       document.getElementById('generic-modal-content').innerHTML = `
-        <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">อัปโหลดรูปภาพทั้งรุ่น (ทุกไซส์)</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+        <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">ตั้งค่ารูปภาพทั้งรุ่น (ทุกไซส์)</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <div class="p-5 space-y-4">
-          <p class="text-xs text-zinc-400">เลือกรุ่นสินค้า แล้วอัปโหลดรูปเดียว ระบบจะบันทึกไฟล์รูปต้นฉบับลงเครื่องให้ครบทุกไซส์ (100 - 190) โดยไม่ลดความละเอียด</p>
-          <div><label class="block text-xs text-zinc-400 mb-1.5">เลือกรุ่นสินค้า</label><select id="bulk-category-select" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white">${categories.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
-          <div><label class="block text-xs text-zinc-400 mb-1.5">เลือกไฟล์รูปภาพ</label><input type="file" id="bulk-image-file" accept="image/*" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-white file:text-black file:font-semibold" /></div>
+          <div><label class="block text-xs text-zinc-400 mb-1.5">1. เลือกรุ่นสินค้า</label><select id="bulk-category-select" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white">${categories.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
+          <div class="bg-zinc-900/80 border border-emerald-500/30 rounded-xl p-3.5 space-y-2">
+            <label class="block text-xs font-semibold text-emerald-400">ลิงก์รูปกลาง หรือ Path ใน GitHub (ซิงค์ชัดทุกเครื่อง)</label>
+            <input type="text" id="bulk-image-url" placeholder="เช่น assets/fighter.jpg หรือ https://..." class="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+          <div class="text-center text-xs text-zinc-500">— หรือเลือกไฟล์ลงเครื่องนี้เครื่องเดียว —</div>
+          <div><input type="file" id="bulk-image-file" accept="image/*" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-white file:text-black file:font-semibold" /></div>
           <button onclick="applyBulkImage()" class="w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200">อัปเดตรูปภาพทั้งรุ่น</button>
         </div>
       `;
-      modal.classList.remove('hidden'); modal.classList.add('flex');
-      lucide.createIcons();
+      modal.classList.remove('hidden'); modal.classList.add('flex'); lucide.createIcons();
     }
 
     async function applyBulkImage() {
       const cat = document.getElementById('bulk-category-select').value;
+      const urlVal = normalizeSharedImageUrl(document.getElementById('bulk-image-url').value);
       const fileInput = document.getElementById('bulk-image-file');
-      if (!fileInput.files || !fileInput.files[0]) { showToast('กรุณาเลือกไฟล์รูปภาพก่อน'); return; }
+      const targets = state.products.filter(p => p.category === cat);
+
+      if (urlVal) {
+        for (const p of targets) { p.image = urlVal; await removeImageFromDB(p.id); }
+        saveLocalState();
+        await pushStateToFirebase();
+        pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
+        closeGenericModal(); renderCurrentView();
+        showToast(`ตั้งค่าลิงก์รูปรุ่น ${cat} ซิงค์ทุกเครื่องแล้ว`);
+        return;
+      }
+      if (!fileInput.files || !fileInput.files[0]) { showToast('กรุณาใส่ลิงก์รูปภาพ หรือเลือกไฟล์รูปก่อน'); return; }
       const originalDataUrl = await readOriginalImageFile(fileInput.files[0]);
       await saveCategoryImagesToDB(cat, originalDataUrl);
-      const count = state.products.filter(p => p.category === cat).length;
+      targets.forEach(p => { p.image = ''; });
       saveLocalState();
-      pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
-      closeGenericModal();
-      renderCurrentView();
-      showToast(`อัปเดตรูปต้นฉบับรุ่น ${cat} จำนวน ${count} รายการสำเร็จ`);
+      closeGenericModal(); renderCurrentView();
+      showToast(`อัปเดตรูปรุ่น ${cat} ลงเครื่องนี้สำเร็จ`);
     }
 
     function openProductFormModal(productId = null) {
       const isEdit = !!productId;
       const prod = isEdit ? state.products.find(p => p.id === productId) : { name: '', category: 'Fighter', size: 100, price: 700, cost: 380, stock: 10, image: '' };
       const previewSrc = isEdit ? getProductImageSrc(prod) : '';
+      const sharedUrlVal = isEdit && isSharedImageRef(prod.image) ? prod.image : '';
       const modal = document.getElementById('generic-modal');
       document.getElementById('generic-modal-content').innerHTML = `
         <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">${isEdit ? 'แก้ไขข้อมูลสินค้า' : 'เพิ่มสินค้าใหม่'}</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
@@ -1120,10 +1121,14 @@
               <div id="form-prod-placeholder" class="${previewSrc ? 'hidden' : ''} text-center text-zinc-500"><i data-lucide="camera" class="w-5 h-5 mx-auto"></i><span class="text-[10px] block mt-1">เลือกรูป</span></div>
               <input type="file" accept="image/*" class="hidden" onchange="previewFormImage(event)" />
             </label>
-            <div class="flex-1"><label class="block text-xs text-zinc-400 mb-1">ชื่อสินค้า</label><input type="text" id="form-prod-name" required value="${prod.name}" placeholder="เช่น Fighter Size 100" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
+            <div class="flex-1"><label class="block text-xs text-zinc-400 mb-1">ชื่อสินค้า</label><input type="text" id="form-prod-name" required value="${prod.name}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
+          </div>
+          <div class="bg-zinc-900/80 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
+            <label class="block text-xs font-semibold text-emerald-400">ลิงก์รูปภาพกลาง (GitHub / Google Drive / URL)</label>
+            <input type="text" id="form-prod-image-url" value="${sharedUrlVal}" oninput="previewFormUrl(this.value)" placeholder="เช่น assets/fighter-100.jpg หรือ https://..." class="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white" />
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <div><label class="block text-xs text-zinc-400 mb-1">รุ่น / หมวดหมู่</label><input type="text" id="form-prod-cat" required value="${prod.category}" list="cat-suggestions" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /><datalist id="cat-suggestions"><option value="Fighter"></option><option value="Nano"></option><option value="No brand"></option></datalist></div>
+            <div><label class="block text-xs text-zinc-400 mb-1">รุ่น / หมวดหมู่</label><input type="text" id="form-prod-cat" required value="${prod.category}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
             <div><label class="block text-xs text-zinc-400 mb-1">Size</label><input type="number" id="form-prod-size" required value="${prod.size}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white" /></div>
           </div>
           <div class="grid grid-cols-3 gap-3">
@@ -1138,8 +1143,17 @@
         </form>
       `;
       window._tempFormImage = previewSrc;
-      modal.classList.remove('hidden'); modal.classList.add('flex');
-      lucide.createIcons();
+      modal.classList.remove('hidden'); modal.classList.add('flex'); lucide.createIcons();
+    }
+
+    function previewFormUrl(rawVal) {
+      const normalized = normalizeSharedImageUrl(rawVal);
+      if (normalized) {
+        window._tempFormImage = normalized;
+        document.getElementById('form-prod-preview').src = normalized;
+        document.getElementById('form-prod-preview').classList.remove('hidden');
+        document.getElementById('form-prod-placeholder').classList.add('hidden');
+      }
     }
 
     async function previewFormImage(event) {
@@ -1147,6 +1161,7 @@
       if (!file) return;
       const originalDataUrl = await readOriginalImageFile(file);
       window._tempFormImage = originalDataUrl;
+      document.getElementById('form-prod-image-url').value = '';
       document.getElementById('form-prod-preview').src = originalDataUrl;
       document.getElementById('form-prod-preview').classList.remove('hidden');
       document.getElementById('form-prod-placeholder').classList.add('hidden');
@@ -1155,13 +1170,13 @@
     async function saveProductForm(e, productId) {
       e.preventDefault();
       const targetId = productId || ('prod_' + Date.now());
+      const urlInputVal = normalizeSharedImageUrl(document.getElementById('form-prod-image-url').value);
       const tempImg = window._tempFormImage || '';
       let cloudImg = '';
-      if (tempImg.startsWith('http')) {
-        cloudImg = tempImg;
-      } else if (tempImg.startsWith('data:')) {
-        await saveImageToDB(targetId, tempImg);
-      }
+      if (urlInputVal) { cloudImg = urlInputVal; await removeImageFromDB(targetId); }
+      else if (tempImg.startsWith('data:')) { await saveImageToDB(targetId, tempImg); }
+      else if (isSharedImageRef(tempImg)) { cloudImg = normalizeSharedImageUrl(tempImg); }
+
       const data = {
         name: document.getElementById('form-prod-name').value.trim(),
         category: document.getElementById('form-prod-cat').value.trim(),
@@ -1178,23 +1193,22 @@
         state.products.unshift({ id: targetId, ...data });
       }
       saveLocalState();
-      pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
-      closeGenericModal();
-      renderCurrentView();
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
+      closeGenericModal(); renderCurrentView();
       showToast('บันทึกข้อมูลสินค้าเรียบร้อย');
     }
 
-    function deleteProduct(productId) {
+    async function deleteProduct(productId) {
       if (!confirm('ยืนยันลบสินค้านี้?')) return;
       state.products = state.products.filter(p => p.id !== productId);
       saveLocalState();
-      pushToCloud({ action: 'SYNC_PRODUCTS', products: state.products });
-      closeGenericModal();
-      renderCurrentView();
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'SYNC_PRODUCTS', products: state.products });
+      closeGenericModal(); renderCurrentView();
       showToast('ลบสินค้าเรียบร้อย');
     }
 
-    // --- FINANCE VIEW ---
     function renderFinanceView(container) {
       const totalIncome = state.sales.reduce((s, x) => s + x.total, 0);
       const totalExpense = state.expenses.reduce((s, x) => s + x.amount, 0);
@@ -1203,7 +1217,6 @@
         ...state.expenses.map(ex => ({ id: ex.id, type: 'EXPENSE', title: ex.title, note: ex.category || 'รายจ่ายทั่วไป', amount: ex.amount, date: ex.date, isAuto: false }))
       ].sort((a, b) => new Date(b.date) - new Date(a.date));
       const filtered = combined.filter(t => financeFilter === 'ALL' || t.type === financeFilter);
-
       container.innerHTML = `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1215,9 +1228,7 @@
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">รายจ่ายรวม</div><div class="text-2xl font-bold text-rose-400 mt-1">${formatMoney(totalExpense)}</div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">คงเหลือสุทธิ</div><div class="text-2xl font-bold text-white mt-1">${formatMoney(totalIncome - totalExpense)}</div></div>
           </div>
-          <div class="flex gap-2">
-            ${[{ id: 'ALL', label: 'ทั้งหมด' }, { id: 'INCOME', label: 'รายรับ' }, { id: 'EXPENSE', label: 'รายจ่าย' }].map(tab => `<button onclick="financeFilter = '${tab.id}'; renderCurrentView()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border ${financeFilter === tab.id ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border'}">${tab.label}</button>`).join('')}
-          </div>
+          <div class="flex gap-2">${[{ id: 'ALL', label: 'ทั้งหมด' }, { id: 'INCOME', label: 'รายรับ' }, { id: 'EXPENSE', label: 'รายจ่าย' }].map(tab => `<button onclick="financeFilter = '${tab.id}'; renderCurrentView()" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border ${financeFilter === tab.id ? 'bg-white text-black border-white font-semibold' : 'bg-gorilla-card text-zinc-400 border-gorilla-border'}">${tab.label}</button>`).join('')}</div>
           <div class="bg-gorilla-card border border-gorilla-border rounded-2xl divide-y divide-zinc-800/80 overflow-hidden">
             ${filtered.length === 0 ? `<div class="py-14 text-center text-zinc-500 text-sm">ยังไม่มีรายการรายรับ-รายจ่าย</div>` : filtered.map(item => `
               <div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-900/50 transition">
@@ -1241,7 +1252,7 @@
       document.getElementById('generic-modal-content').innerHTML = `
         <div class="p-5 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-base">บันทึกรายจ่ายใหม่</h3><button onclick="closeGenericModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <form onsubmit="saveExpenseForm(event)" class="p-5 space-y-4">
-          <div><label class="block text-xs text-zinc-400 mb-1">รายการค่าใช้จ่าย</label><input type="text" id="exp-title" required placeholder="เช่น ค่าส่งของ, ซื้อถุงแพ็คสินค้า" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
+          <div><label class="block text-xs text-zinc-400 mb-1">รายการค่าใช้จ่าย</label><input type="text" id="exp-title" required class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
           <div class="grid grid-cols-2 gap-3">
             <div><label class="block text-xs text-zinc-400 mb-1">จำนวนเงิน (บาท)</label><input type="number" id="exp-amount" required min="1" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold" /></div>
             <div><label class="block text-xs text-zinc-400 mb-1">หมวดหมู่</label><select id="exp-cat" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"><option value="ค่าสินค้า/สต๊อก">ค่าสินค้า/สต๊อก</option><option value="ค่าขนส่ง/แพ็คกิ้ง">ค่าขนส่ง/แพ็คกิ้ง</option><option value="ค่าเช่า/ค่าน้ำไฟ">ค่าเช่า/ค่าน้ำไฟ</option><option value="ค่าการตลาด/โฆษณา">ค่าการตลาด/โฆษณา</option><option value="อื่นๆ">อื่นๆ</option></select></div>
@@ -1249,38 +1260,36 @@
           <button type="submit" class="w-full py-3 rounded-xl bg-white text-black font-bold text-sm hover:bg-zinc-200">บันทึกรายจ่าย</button>
         </form>
       `;
-      modal.classList.remove('hidden'); modal.classList.add('flex');
-      lucide.createIcons();
+      modal.classList.remove('hidden'); modal.classList.add('flex'); lucide.createIcons();
     }
 
-    function saveExpenseForm(e) {
+    async function saveExpenseForm(e) {
       e.preventDefault();
       const ex = { id: 'exp_' + Date.now(), title: document.getElementById('exp-title').value.trim(), amount: Number(document.getElementById('exp-amount').value), category: document.getElementById('exp-cat').value, date: new Date().toISOString() };
       state.expenses.unshift(ex);
       saveLocalState();
-      pushToCloud({ action: 'ADD_EXPENSE', expense: ex });
-      closeGenericModal();
-      renderCurrentView();
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'ADD_EXPENSE', expense: ex });
+      closeGenericModal(); renderCurrentView();
       showToast('บันทึกรายจ่ายเรียบร้อย');
     }
 
-    function deleteExpense(id) {
+    async function deleteExpense(id) {
       if (!confirm('ลบรายการรายจ่ายนี้?')) return;
       state.expenses = state.expenses.filter(e => e.id !== id);
       saveLocalState();
-      pushToCloud({ action: 'DELETE_EXPENSE', id });
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'DELETE_EXPENSE', id });
       renderCurrentView();
       showToast('ลบรายการเรียบร้อย');
     }
 
-    // --- REVENUE VIEW ---
     function renderRevenueView(container) {
       const today = getTodayDateString();
       const filteredSales = state.sales.filter(s => revenuePeriod === 'TODAY' ? isSameDay(s.date, today) : revenuePeriod === 'MONTH' ? isSameMonth(s.date) : true);
       const totalRevenue = filteredSales.reduce((s, x) => s + x.total, 0);
       const totalProfit = filteredSales.reduce((s, x) => s + (x.profit ?? x.total), 0);
       const totalPieces = filteredSales.reduce((s, x) => s + x.items.reduce((q, i) => q + i.qty, 0), 0);
-
       const brandStats = { 'Fighter': { qty: 0, rev: 0 }, 'Nano': { qty: 0, rev: 0 }, 'No brand': { qty: 0, rev: 0 } };
       const topProductsMap = {};
       filteredSales.forEach(sale => {
@@ -1294,141 +1303,72 @@
         });
       });
       const topProducts = Object.values(topProductsMap).sort((a, b) => b.qty - a.qty).slice(0, 5);
-
       container.innerHTML = `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><h2 class="text-xl font-bold text-white">สรุปรายได้ & สถิติการขาย</h2><p class="text-xs text-zinc-400">ข้อมูลอัปเดตร่วมกันทุกเครื่องจาก Google Sheets</p></div>
-            <div class="flex gap-1.5 bg-gorilla-card p-1 rounded-xl border border-gorilla-border self-start">
-              ${[{ id: 'TODAY', label: 'วันนี้' }, { id: 'MONTH', label: 'เดือนนี้' }, { id: 'ALL', label: 'ทั้งหมด' }].map(p => `<button onclick="revenuePeriod = '${p.id}'; renderCurrentView()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${revenuePeriod === p.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'}">${p.label}</button>`).join('')}
-            </div>
+            <div><h2 class="text-xl font-bold text-white">สรุปรายได้ & สถิติการขาย</h2><p class="text-xs text-zinc-400">ซิงค์ Real-time ผ่าน Firebase</p></div>
+            <div class="flex gap-1.5 bg-gorilla-card p-1 rounded-xl border border-gorilla-border self-start">${[{ id: 'TODAY', label: 'วันนี้' }, { id: 'MONTH', label: 'เดือนนี้' }, { id: 'ALL', label: 'ทั้งหมด' }].map(p => `<button onclick="revenuePeriod = '${p.id}'; renderCurrentView()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${revenuePeriod === p.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'}">${p.label}</button>`).join('')}</div>
           </div>
-
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">ยอดขายรวม</div><div class="text-2xl font-black text-white mt-1">${formatMoney(totalRevenue)}</div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">กำไรขั้นต้น</div><div class="text-2xl font-bold text-emerald-400 mt-1">${formatMoney(totalProfit)}</div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">จำนวนบิล</div><div class="text-2xl font-bold text-white mt-1">${filteredSales.length} <span class="text-xs font-normal text-zinc-400">บิล</span></div></div>
             <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-4"><div class="text-xs text-zinc-400">จำนวนที่ขายได้</div><div class="text-2xl font-bold text-white mt-1">${totalPieces} <span class="text-xs font-normal text-zinc-400">ชิ้น</span></div></div>
           </div>
-
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-5">
-              <h3 class="font-bold text-sm text-white mb-4">สัดส่วนยอดขายแยกตามรุ่น</h3>
-              <div class="space-y-4">
-                ${Object.entries(brandStats).map(([cat, data]) => {
-                  const pct = totalRevenue > 0 ? Math.round((data.rev / totalRevenue) * 100) : 0;
-                  return `<div><div class="flex justify-between text-xs mb-1.5"><span class="font-semibold text-white">${cat} <span class="text-zinc-400 font-normal">(${data.qty} ชิ้น)</span></span><span class="font-bold text-white">${formatMoney(data.rev)} (${pct}%)</span></div><div class="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden"><div class="h-full bg-white rounded-full" style="width: ${pct}%"></div></div></div>`;
-                }).join('')}
-              </div>
-            </div>
-            <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-5">
-              <h3 class="font-bold text-sm text-white mb-4">สินค้าขายดี 5 อันดับ</h3>
-              ${topProducts.length === 0 ? `<div class="py-8 text-center text-zinc-500 text-xs">ยังไม่มีข้อมูลการขายในช่วงเวลานี้</div>` : `<div class="space-y-2.5">${topProducts.map((tp, idx) => `<div class="flex items-center justify-between bg-zinc-900/80 px-3.5 py-2.5 rounded-xl border border-zinc-800/80"><div class="flex items-center gap-3"><span class="w-6 h-6 rounded-lg ${idx === 0 ? 'bg-white text-black font-bold' : 'bg-zinc-800 text-zinc-300'} text-xs flex items-center justify-center">${idx + 1}</span><span class="text-sm font-medium text-white">${tp.name}</span></div><div><span class="text-xs font-bold text-white">${tp.qty} ชิ้น</span><span class="text-xs text-zinc-400 ml-2">${formatMoney(tp.rev)}</span></div></div>`).join('')}</div>`}
-            </div>
+            <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-5"><h3 class="font-bold text-sm text-white mb-4">สัดส่วนยอดขายแยกตามรุ่น</h3><div class="space-y-4">${Object.entries(brandStats).map(([cat, data]) => { const pct = totalRevenue > 0 ? Math.round((data.rev / totalRevenue) * 100) : 0; return `<div><div class="flex justify-between text-xs mb-1.5"><span class="font-semibold text-white">${cat} <span class="text-zinc-400 font-normal">(${data.qty} ชิ้น)</span></span><span class="font-bold text-white">${formatMoney(data.rev)} (${pct}%)</span></div><div class="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden"><div class="h-full bg-white rounded-full" style="width: ${pct}%"></div></div></div>`; }).join('')}</div></div>
+            <div class="bg-gorilla-card border border-gorilla-border rounded-2xl p-5"><h3 class="font-bold text-sm text-white mb-4">สินค้าขายดี 5 อันดับ</h3>${topProducts.length === 0 ? `<div class="py-8 text-center text-zinc-500 text-xs">ยังไม่มีข้อมูลการขายในช่วงเวลานี้</div>` : `<div class="space-y-2.5">${topProducts.map((tp, idx) => `<div class="flex items-center justify-between bg-zinc-900/80 px-3.5 py-2.5 rounded-xl border border-zinc-800/80"><div class="flex items-center gap-3"><span class="w-6 h-6 rounded-lg ${idx === 0 ? 'bg-white text-black font-bold' : 'bg-zinc-800 text-zinc-300'} text-xs flex items-center justify-center">${idx + 1}</span><span class="text-sm font-medium text-white">${tp.name}</span></div><div><span class="text-xs font-bold text-white">${tp.qty} ชิ้น</span><span class="text-xs text-zinc-400 ml-2">${formatMoney(tp.rev)}</span></div></div>`).join('')}</div>`}</div>
           </div>
-
           <div class="bg-gorilla-card border border-gorilla-border rounded-2xl overflow-hidden">
             <div class="p-4 border-b border-gorilla-border flex items-center justify-between"><h3 class="font-bold text-sm text-white">ประวัติบิลขายล่าสุด</h3><span class="text-xs text-zinc-400">${filteredSales.length} รายการ</span></div>
-            <div class="divide-y divide-zinc-800/80">
-              ${filteredSales.length === 0 ? `<div class="py-10 text-center text-zinc-500 text-xs">ยังไม่มีบิลขาย</div>` : filteredSales.map(s => `
-                <div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-900/50">
-                  <div>
-                    <div class="flex items-center gap-2"><span class="font-bold text-sm text-white">${s.billNo}</span><span class="px-2 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300">${s.method}</span></div>
-                    <div class="text-xs text-zinc-400 mt-0.5">${s.items.map(i => `${i.name} x${i.qty}`).join(', ')}</div>
-                    <div class="text-[11px] text-zinc-500 mt-0.5">${formatDate(s.date)}</div>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <span class="font-bold text-base text-white">${formatMoney(s.total)}</span>
-                    <button onclick="viewPastReceipt('${s.id}')" class="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white"><i data-lucide="receipt" class="w-4 h-4"></i></button>
-                    <button onclick="voidSale('${s.id}')" class="p-2 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
+            <div class="divide-y divide-zinc-800/80">${filteredSales.length === 0 ? `<div class="py-10 text-center text-zinc-500 text-xs">ยังไม่มีบิลขาย</div>` : filteredSales.map(s => `<div class="p-4 flex items-center justify-between gap-3 hover:bg-zinc-900/50"><div><div class="flex items-center gap-2"><span class="font-bold text-sm text-white">${s.billNo}</span><span class="px-2 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-300">${s.method}</span></div><div class="text-xs text-zinc-400 mt-0.5">${s.items.map(i => `${i.name} x${i.qty}`).join(', ')}</div><div class="text-[11px] text-zinc-500 mt-0.5">${formatDate(s.date)}</div></div><div class="flex items-center gap-2"><span class="font-bold text-base text-white">${formatMoney(s.total)}</span><button onclick="viewPastReceipt('${s.id}')" class="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white"><i data-lucide="receipt" class="w-4 h-4"></i></button><button onclick="voidSale('${s.id}')" class="p-2 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button></div></div>`).join('')}</div>
           </div>
         </div>
       `;
     }
 
-    function viewPastReceipt(saleId) {
-      const sale = state.sales.find(s => s.id === saleId);
-      if (!sale) return;
-      const modal = document.getElementById('checkout-modal');
-      modal.classList.remove('hidden'); modal.classList.add('flex');
-      showReceiptView(sale);
-    }
-
-    function voidSale(saleId) {
+    function viewPastReceipt(saleId) { const sale = state.sales.find(s => s.id === saleId); if (!sale) return; const modal = document.getElementById('checkout-modal'); modal.classList.remove('hidden'); modal.classList.add('flex'); showReceiptView(sale); }
+    async function voidSale(saleId) {
       if (!confirm('ต้องการยกเลิกบิลนี้และคืนจำนวนสินค้ากลับเข้าสต๊อกใช่หรือไม่?')) return;
       const idx = state.sales.findIndex(s => s.id === saleId);
       if (idx === -1) return;
       const sale = state.sales[idx];
-      sale.items.forEach(item => {
-        const prod = state.products.find(p => p.id === item.productId);
-        if (prod) prod.stock += item.qty;
-      });
+      sale.items.forEach(item => { const prod = state.products.find(p => p.id === item.productId); if (prod) prod.stock += item.qty; });
       state.sales.splice(idx, 1);
       saveLocalState();
-      pushToCloud({ action: 'VOID_SALE', saleId });
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'VOID_SALE', saleId });
       renderCurrentView();
       showToast(`ยกเลิกบิล ${sale.billNo} และคืนสต๊อกแล้ว`);
     }
 
-    // --- SETTINGS VIEW (CLOUD LINK & SHARE) ---
     function renderSettingsView(container) {
+      const currentFbUrl = getFirebaseUrl();
       const currentSheetUrl = getSheetUrl();
-      const shareableUrl = currentSheetUrl ? `${window.location.origin}${window.location.pathname}?sheet=${encodeURIComponent(currentSheetUrl)}` : '';
-
       container.innerHTML = `
         <div class="max-w-3xl space-y-6">
-          <div><h2 class="text-xl font-bold text-white">ตั้งค่าระบบ & เชื่อมต่อ Google Sheets</h2><p class="text-xs text-zinc-400">ซิงค์ข้อมูลให้เห็นเหมือนกันทุกเครื่องแบบ Real-time</p></div>
+          <div><h2 class="text-xl font-bold text-white">ตั้งค่าระบบ & Firebase Real-Time</h2><p class="text-xs text-zinc-400">เชื่อมต่อ Firebase Realtime Database + Google Sheets สำรอง</p></div>
 
           <div class="bg-gorilla-card border border-emerald-500/30 rounded-2xl p-5 space-y-4">
             <div class="flex items-center justify-between border-b border-gorilla-border pb-3">
-              <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="sheet" class="w-5 h-5"></i></div>
-                <div>
-                  <h3 class="font-bold text-base text-white">เชื่อมต่อฐานข้อมูล Google Sheets (Real-Time)</h3>
-                  <p class="text-xs text-zinc-400">ซิงค์สต๊อกและยอดขายอัตโนมัติทุกๆ 20 วินาที</p>
-                </div>
-              </div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${currentSheetUrl ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-800 text-zinc-400'}">
-                ${currentSheetUrl ? 'เชื่อมต่อแล้ว' : 'ยังไม่เชื่อมต่อ'}
-              </span>
+              <div class="flex items-center gap-2.5"><div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="database" class="w-5 h-5"></i></div><div><h3 class="font-bold text-base text-white">Firebase Realtime Database</h3><p class="text-xs text-zinc-400">Node: /gorilla_pos</p></div></div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400">เชื่อมต่อแล้ว</span>
             </div>
-
-            <div>
-              <label class="block text-xs text-zinc-400 mb-1.5">Google Apps Script Web App URL</label>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <input type="url" id="sheet-url-input" value="${currentSheetUrl}" placeholder="https://script.google.com/macros/s/...../exec"
-                  class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-white" />
-                <button onclick="saveAndConnectSheet()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm shrink-0">
-                  บันทึก & ซิงค์ทันที
-                </button>
-              </div>
+            <div><label class="block text-xs text-zinc-400 mb-1.5">Firebase Database URL</label><input type="url" id="fb-url-input" value="${currentFbUrl}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
+            <div><label class="block text-xs text-zinc-400 mb-1.5">Google Apps Script Web App URL (สำรอง)</label><input type="url" id="sheet-url-input" value="${currentSheetUrl}" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white" /></div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="saveCloudConfig()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm">บันทึก & ซิงค์ทันที</button>
+              <button onclick="clearAllLocalImageCache()" class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-medium text-sm">ล้างแคชรูปเก่าในเครื่องนี้</button>
             </div>
-
-            ${shareableUrl ? `
-              <div class="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-                <div class="text-xs font-semibold text-white flex items-center gap-1.5"><i data-lucide="share-2" class="w-3.5 h-3.5 text-emerald-400"></i> ลิงก์พร้อมใช้งานสำหรับส่งให้เครื่องอื่น (Auto-Connect)</div>
-                <p class="text-[11px] text-zinc-400">ส่งลิงก์นี้ให้เพื่อนหรือเปิดใน iPad / iPhone เครื่องอื่น ระบบจะเชื่อมต่อ Google Sheet ให้อัตโนมัติโดยไม่ต้องตั้งค่าใหม่:</p>
-                <div class="flex gap-2">
-                  <input type="text" readonly value="${shareableUrl}" id="share-link-box" class="flex-1 bg-black border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300" />
-                  <button onclick="copyShareLink()" class="px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:bg-zinc-200 shrink-0">คัดลอกลิงก์</button>
-                </div>
-              </div>
-            ` : ''}
           </div>
 
           <div class="bg-gradient-to-br from-zinc-900 to-black border border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-5">
             <img src="${gorillaIconUrl}" alt="GORILLA Icon" class="w-24 h-24 rounded-2xl border border-zinc-700 shadow-2xl shrink-0" />
             <div class="space-y-2 text-center sm:text-left">
-              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-white text-xs font-medium"><i data-lucide="smartphone" class="w-3.5 h-3.5"></i><span>ติดตั้งบน iPhone / iPad</span></div>
               <h3 class="font-bold text-base text-white">วิธีเพิ่มไอคอน GORILLA ลงหน้าจอโฮม</h3>
               <ol class="text-xs text-zinc-300 space-y-1 list-decimal list-inside">
-                <li>เปิดลิงก์หน้าเว็บนี้ด้วยเบราว์เซอร์ <strong>Safari</strong></li>
-                <li>กดปุ่ม <strong>แชร์ (Share)</strong> แล้วเลือก <strong>"เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)</strong></li>
-                <li>กด <strong>"เพิ่ม" (Add)</strong> จะได้ไอคอนแบรนด์ <strong>GORILLA</strong> พร้อมใช้งานทันที</li>
+                <li>เปิดลิงก์หน้าเว็บด้วย <strong>Safari</strong></li>
+                <li>กด <strong>แชร์ (Share)</strong> → <strong>"เพิ่มไปยังหน้าจอโฮม"</strong></li>
               </ol>
             </div>
           </div>
@@ -1449,39 +1389,25 @@
       `;
     }
 
-    async function saveAndConnectSheet() {
-      const val = document.getElementById('sheet-url-input').value.trim();
-      if (!val) {
-        localStorage.removeItem(SHEET_URL_KEY);
-        setSyncUI('offline', 'ยังไม่เชื่อม Google Sheet');
-        renderCurrentView();
-        showToast('ยกเลิกการเชื่อมต่อ Sheet แล้ว');
-        return;
-      }
-      if (!val.startsWith('https://script.google.com/')) {
-        showToast('URL ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://script.google.com/');
-        return;
-      }
-      localStorage.setItem(SHEET_URL_KEY, val);
-      await syncFromCloud(true);
+    async function saveCloudConfig() {
+      const fbVal = document.getElementById('fb-url-input').value.trim().replace(/\/+$/, '');
+      const sheetVal = document.getElementById('sheet-url-input').value.trim();
+      if (fbVal) localStorage.setItem(FB_URL_KEY, fbVal);
+      if (sheetVal) localStorage.setItem(SHEET_URL_KEY, sheetVal);
+      subscribeFirebaseStream();
+      await fetchFirebaseOnce(true);
       renderCurrentView();
     }
 
-    function copyShareLink() {
-      const input = document.getElementById('share-link-box');
-      input.select();
-      navigator.clipboard.writeText(input.value);
-      showToast('คัดลอกลิงก์สำหรับแชร์ให้เครื่องอื่นแล้ว');
-    }
-
-    function saveShopSettings(e) {
+    async function saveShopSettings(e) {
       e.preventDefault();
       state.settings.shopName = document.getElementById('set-shop-name').value.trim() || 'GORILLA';
       state.settings.shopSubtitle = document.getElementById('set-shop-sub').value.trim();
       state.settings.receiptFooter = document.getElementById('set-footer').value.trim();
       state.settings.lowStockAlert = Number(document.getElementById('set-low-stock').value || 3);
       saveLocalState();
-      pushToCloud({ action: 'SAVE_SETTINGS', settings: state.settings });
+      await pushStateToFirebase();
+      pushToSheetBackup({ action: 'SAVE_SETTINGS', settings: state.settings });
       showToast('บันทึกการตั้งค่าเรียบร้อย');
     }
 
@@ -1497,8 +1423,8 @@
       renderNavigation();
       renderCurrentView();
       updateSidebarStats();
-      syncFromCloud(false);
-      startAutoSync();
+      await fetchFirebaseOnce(false);
+      subscribeFirebaseStream();
     });
   </script>
 </body>
